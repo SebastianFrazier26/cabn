@@ -16,7 +16,36 @@ declare global {
 	}
 }
 
-export const test = base.extend<{ cspViolations: CspViolation[] }>({
+// Specs that read pixels or device-pixel geometry stay at full resolution.
+const FULL_RES_SPECS = [
+	"caret-geometry",
+	"render-sanity",
+	"art-polish",
+	"a11y",
+	"file-caret",
+];
+
+export const test = base.extend<{
+	cspViolations: CspViolation[];
+	lowRes: undefined;
+}>({
+	// CABN_E2E_LOWRES=N renders the game's WebGL buffer N times smaller per
+	// axis (see src/e2eLowRes.ts) to relieve CI's software-GL fill rate.
+	lowRes: [
+		async ({ page }, use, testInfo) => {
+			const factor = Number(process.env.CABN_E2E_LOWRES ?? 0);
+			const optedOut = FULL_RES_SPECS.some((n) => testInfo.file.includes(n));
+			if (factor > 1 && !optedOut) {
+				await page.addInitScript((f) => {
+					(
+						window as unknown as { __CABN_E2E_LOWRES: number }
+					).__CABN_E2E_LOWRES = f;
+				}, factor);
+			}
+			await use(undefined);
+		},
+		{ auto: true },
+	],
 	cspViolations: [
 		async ({ page }, use) => {
 			const violations: CspViolation[] = [];
