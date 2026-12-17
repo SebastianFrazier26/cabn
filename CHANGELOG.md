@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-17 — Audit clean again: `semver` 7.8.6
+
+- **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
+  (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
+  only a transitive development dependency here (`@changesets/cli`, `sharp` in the asset
+  pipeline); the lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
 - **New package `@cabn/blog` 0.1.0.** A blog for React sites, separate from the game: it imports nothing from `@cabn/engine`, and a blog page downloads none of it.
