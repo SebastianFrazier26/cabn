@@ -70,6 +70,13 @@ export interface SyntaxRun {
  */
 export const HIGHLIGHT_MAX_CHARS = 400_000;
 
+/**
+ * Lines longer than this stay plain ink: a minified bundle is one huge line,
+ * redrawn on every edit to it, and colour does not help read it anyway. Same
+ * bound as the converter's generic secret scan (MAX_GENERIC_LINE_CHARS).
+ */
+export const HIGHLIGHT_MAX_LINE_CHARS = 2_000;
+
 /** The span two documents differ in: common prefix and suffix trimmed, so an edit reparses only around itself. */
 export function changedRange(a: string, b: string): ChangedRange | null {
 	if (a === b) return null;
@@ -97,6 +104,8 @@ export function changedRange(a: string, b: string): ChangedRange | null {
 export class CodeHighlighter {
 	private tree: Tree | null = null;
 	private source = "";
+	/** Per-line runs for the current tree; the file view asks again on every caret move. */
+	private runCache = new Map<number, SyntaxRun[] | null>();
 
 	constructor(private readonly parser: Parser) {}
 
@@ -113,14 +122,22 @@ export class CodeHighlighter {
 		}
 		this.source = text;
 		this.tree = text === "" ? null : this.parser.parse(text, fragments);
+		this.runCache.clear();
 		return true;
 	}
 
 	/** Colour runs covering line `index` (0-based) end to end, or null when there is nothing to colour. */
 	lineRuns(doc: Text, index: number): SyntaxRun[] | null {
 		if (!this.tree || index < 0 || index >= doc.lines) return null;
+		const cached = this.runCache.get(index);
+		if (cached !== undefined) return cached;
 		const line = doc.line(index + 1);
-		return lineRunsFromTree(this.tree, line.from, line.text);
+		const runs =
+			line.length > HIGHLIGHT_MAX_LINE_CHARS
+				? null
+				: lineRunsFromTree(this.tree, line.from, line.text);
+		this.runCache.set(index, runs);
+		return runs;
 	}
 }
 
@@ -200,9 +217,13 @@ export function syntaxLayers(
 	text: string,
 	runs: readonly SyntaxRun[],
 ): SyntaxLayer[] {
+	// Runs are sorted and disjoint, and i only grows, so one pointer finds
+	// each character's run: linear in the line, not characters x runs.
+	let runIndex = 0;
 	const roleAt = (i: number): SyntaxRole | null => {
-		for (const run of runs) if (i >= run.from && i < run.to) return run.role;
-		return null;
+		while (runIndex < runs.length && (runs[runIndex]?.to ?? 0) <= i) runIndex++;
+		const run = runs[runIndex];
+		return run && i >= run.from ? run.role : null;
 	};
 	const layers = new Map<SyntaxRole | null, string[]>();
 	const order: (SyntaxRole | null)[] = [];

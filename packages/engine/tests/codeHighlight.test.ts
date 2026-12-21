@@ -9,6 +9,7 @@ import {
 	CodeHighlighter,
 	changedRange,
 	HIGHLIGHT_MAX_CHARS,
+	HIGHLIGHT_MAX_LINE_CHARS,
 	PARCHMENT_SYNTAX,
 	type SyntaxRun,
 	syntaxLayers,
@@ -196,6 +197,27 @@ describe("CodeHighlighter", () => {
 		expect(src).toMatch(/import\("@codemirror\/legacy-modes\/mode\/rust"\)/);
 	});
 
+	test("a line over the per-line cap stays plain; one under it is coloured", () => {
+		const long = `const s = "${"a".repeat(HIGHLIGHT_MAX_LINE_CHARS)}";`;
+		const short = `const s = "${"a".repeat(HIGHLIGHT_MAX_LINE_CHARS - 20)}";`;
+		const d = doc(`${long}\n${short}`);
+		const h = new CodeHighlighter(ts);
+		h.update(d);
+		expect(h.lineRuns(d, 0)).toBeNull();
+		expect(roleOf(h.lineRuns(d, 1), short, "const")).toBe("keyword");
+	});
+
+	test("a line's runs are computed once per parse, not on every redraw", () => {
+		const d = doc(source);
+		const h = new CodeHighlighter(ts);
+		h.update(d);
+		const first = h.lineRuns(d, 2);
+		expect(h.lineRuns(d, 2)).toBe(first);
+		const edited = doc(source.replace("42", "43"));
+		h.update(edited);
+		expect(h.lineRuns(edited, 2)).not.toBe(first);
+	});
+
 	test("an oversized file stays plain", () => {
 		const d = doc(`const x = 1;\n${"a".repeat(HIGHLIGHT_MAX_CHARS)}`);
 		const h = new CodeHighlighter(ts);
@@ -231,6 +253,25 @@ describe("syntaxLayers", () => {
 		expect(ink.startsWith("       (é)")).toBe(true);
 		// The emoji is one grapheme cluster, so one cell: "x" sits at cell 13.
 		expect([...ink.replace("😀", "E")].indexOf("x")).toBe(13);
+	});
+
+	test("a very long line with many runs is split in linear time", () => {
+		// The old per-character scan over every run took ~27s on a 399k-character
+		// minified line. Linear work here is well under 100ms; the bound leaves
+		// room for a slow CI machine while the quadratic version takes minutes.
+		const text = "ab;".repeat(70_000);
+		const runs: SyntaxRun[] = [];
+		for (let i = 0; i < text.length; i += 3) {
+			runs.push({ from: i, to: i + 2, role: "keyword" });
+			runs.push({ from: i + 2, to: i + 3, role: null });
+		}
+		const started = performance.now();
+		const layers = syntaxLayers(text, runs);
+		expect(performance.now() - started).toBeLessThan(3000);
+		expect(layers.find((l) => l.role === null)?.text.length).toBe(text.length);
+		expect(layers.find((l) => l.role === "keyword")?.text.slice(0, 6)).toBe(
+			"ab ab ",
+		);
 	});
 
 	test("drops layers that are only blanks", () => {
