@@ -5,8 +5,9 @@
 - **New `CabnGame` option `markdownImages`, off by default.** With it on, the markdown preview loads
   images whose address is an absolute `https:` URL (`safeImageUrl` in `systems/markdownRender.ts`).
   Refused, and shown as `[image: alt]` as before: `http:`, `data:`, `blob:`, relative,
-  protocol-relative, user:password URLs, and `localhost`/IP-address hosts. Allowed images load
-  lazily with no referrer and `crossorigin="anonymous"` (no cookies), capped at the preview's width
+  protocol-relative, user:password URLs, and literal `localhost`/IP-address hosts (trailing dots
+  included; local names, names resolving to private addresses and redirects are not caught).
+  Allowed images load lazily with no referrer and `crossorigin="anonymous"` (no cookies), capped at the preview's width
   and 360px tall, and fall back to the alt text if they fail. The engine changes no CSP: a host that
   turns this on must add `https:` to its `img-src`, and accepts that viewers' browsers contact image
   hosts picked by repository authors (`packages/engine/README.md`, "Images in the markdown

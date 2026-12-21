@@ -422,8 +422,10 @@ function inlineCodeText(raw: string): string {
  * An image address a viewer's browser may fetch: absolute `https:` only, so
  * no `http:`, `data:`, `blob:`, relative or protocol-relative (`//host`)
  * address, which `new URL` without a base rejects. Refuses embedded
- * credentials, and `localhost`/IP-literal hosts so a repo cannot point a
- * viewer's browser at their own machine or network.
+ * credentials, and literal `localhost`/IP-address hosts. That is not a
+ * network boundary: local names (`https://router/`, `*.local`), public names
+ * that resolve to private addresses, and redirects still get through, and
+ * nothing in the page can stop them.
  */
 export function safeImageUrl(raw: string): string | null {
 	const trimmed = raw.trim();
@@ -435,7 +437,8 @@ export function safeImageUrl(raw: string): string | null {
 		return null;
 	}
 	if (url.protocol !== "https:" || url.username || url.password) return null;
-	const host = url.hostname.toLowerCase();
+	// "localhost." (or "localhost%2e") is the same host in DNS.
+	const host = url.hostname.toLowerCase().replace(/\.+$/, "");
 	if (
 		host === "localhost" ||
 		host.endsWith(".localhost") ||

@@ -44,7 +44,7 @@ img-src 'self' data: blob: https:;
 
 Keep whatever `img-src` sources your page already lists and add `https:` to them. Without it the browser blocks the request and the alt text is shown.
 
-Privacy trade-off: with this on, a visitor's browser contacts image hosts chosen by the author of each repository shown in your worlds, not by you. Those hosts see the visitor's IP address, user agent and request time, and the `Origin` header names your site (the referrer is not sent). A repository author can use this to learn who opened a markdown file and when. Leave it off unless you trust the repositories your page shows.
+Privacy trade-off: with this on, a visitor's browser contacts image hosts chosen by the author of each repository shown in your worlds, not by you. Those hosts see the visitor's IP address, user agent and request time, and the `Origin` header names your site (the referrer is not sent). A repository author can use this to learn who opened a markdown file and when. Refusing `localhost` and IP-address hosts only stops the obvious cases: a picture can still point at a local name (`https://router/`, `printer.local`, `metadata.google.internal`), at a public name that resolves to a private or loopback address, or redirect there, and the page has no way to prevent that. Leave it off unless you trust the repositories your page shows.
 
 ## Portal previews
 
