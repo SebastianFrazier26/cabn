@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — Lighter worlds on phones, and a monster count that reads as a game
+
+- **Sprites ship as lossless WebP.** Every runtime sprite under `/assets/placeholders/` is now a `.webp` (the 178 files `@cabn/cli` bundles): 20.7 MB of PNG becomes 8.7 MB, and each decodes to exactly the same RGBA as its PNG, so nothing on screen changes. The PNGs stay the source art. `pnpm -F @cabn/asset-pipeline runtime-webp` makes the WebPs (part of `generate`; a no-op when they already match) and `tools/asset-pipeline/tests/runtime-webp.test.ts` fails if a PNG changed without its WebP. Hosts that copy `@cabn/cli`'s `dist/assets` get the new files as before; a host serving its own copy of the old `.png` names must switch to the `.webp` names. `dist/assets` is now cleared before the copy, so old PNGs don't linger there.
+- **Battle frames load after the world is up.** The 44 hit and defeat frames (a third of the sprite bytes) are no longer in the preload every visitor waits for; they load 2.5 s after the first world or shelf appears. A fight before they arrive uses the tween-only hit and defeat the engine already had for missing art.
+- **The minimap no longer redraws every frame while you stand still.** WorldScene pushes the player position every frame; the store now ignores an unchanged position, so the map SVG and every store selector stop rerunning 60 times a second when nobody moves.
+- **"347 bugs remain in this world" is now "347 monsters roam this world"** (zero: "Every monster here is defeated!"), with a hover note that monsters are spots cabn's code checks flagged. On a portfolio page the old line read as a count of real defects in the project.
+- Measured on the portfolio site's `/play?world=cabn` with local Lighthouse 13.9.1 mobile settings (median of 5): 18.3 MB -> 5.7 MB transferred, images 16.8 MB -> 4.2 MB, speed index 8.9 s -> 5.5 s, time to interactive 27.9 s -> 23.2 s. Total blocking time did not move (~0.8 s); see the PR notes for what still runs on the main thread.
+
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
 - **New package `@cabn/blog` 0.1.0.** A blog for React sites, separate from the game: it imports nothing from `@cabn/engine`, and a blog page downloads none of it.
