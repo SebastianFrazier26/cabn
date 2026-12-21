@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-21 — Markdown previews can show pictures, if the host page allows it
+
+- **New `CabnGame` option `markdownImages`, off by default.** With it on, the markdown preview loads
+  images whose address is an absolute `https:` URL (`safeImageUrl` in `systems/markdownRender.ts`).
+  Refused, and shown as `[image: alt]` as before: `http:`, `data:`, `blob:`, relative,
+  protocol-relative, user:password URLs, and literal `localhost`/IP-address hosts (trailing dots
+  included; local names, names resolving to private addresses and redirects are not caught).
+  Allowed images load lazily with no referrer and `crossorigin="anonymous"` (no cookies), capped at the preview's width
+  and 360px tall, and fall back to the alt text if they fail. The engine changes no CSP: a host that
+  turns this on must add `https:` to its `img-src`, and accepts that viewers' browsers contact image
+  hosts picked by repository authors (`packages/engine/README.md`, "Images in the markdown
+  preview"). The demo leaves it off. Tests: `tests/markdownRender.test.ts` (accepted and refused
+  addresses), `tests/markdownImage.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts` (off by
+  default).
+
 ## 2026-12-21 — Sprites shipped near their drawn size, and a phone-sized minimap
 
 - **The big sprites ship 2-4x smaller per side.** The soft-rendered art is drawn at 16 source px per art cell but shown at about 2 screen px per cell, so phones decoded and uploaded textures many times larger than anything on screen. `pnpm -F @cabn/asset-pipeline runtime-webp` now shrinks each runtime WebP by the factor in `packages/engine/src/artDownscale.ts` (alpha-weighted area average). The engine sizes these sprites from the served texture's real dimensions (`render/sourceScale.ts`; monsters and the signpost already fitted to a target size), so every sprite stays the same size on screen, and a host still serving an older full-size sprite set draws them at the right size too. The PNG source art is unchanged.
@@ -44,8 +59,9 @@
   text. Only absolute http(s) links get an `href` (the existing `safeHref`); they open in a new tab
   with `rel="noopener noreferrer"` and no referrer. `javascript:`, `data:`, relative and `//host`
   links, and links carrying a user name or password, render as plain text. Images are not loaded;
-  the preview shows `[image: alt]`. Output is capped at 2,000 blocks, counting each list item and
-  table row as one, and nesting at 12 levels. `@lezer/markdown` and `@lezer/common` become
+  the preview shows `[image: alt]` (superseded: a host can now opt in to `https:` images, see the
+  entry above). Output is capped at 2,000 blocks, counting each list item and table row as one, and
+  nesting at 12 levels. `@lezer/markdown` and `@lezer/common` become
   direct, pinned dependencies of `@cabn/engine` (both were already installed); no new package.
   Tests: `tests/markdownRender.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts`.
 ## 2026-12-21 — The file view colours code, and shows underscores again
