@@ -16,8 +16,48 @@
 - **Sprites ship as lossless WebP.** Every runtime sprite under `/assets/placeholders/` is now a `.webp` (the 178 files `@cabn/cli` bundles): 20.7 MB of PNG becomes 8.7 MB, and each decodes to exactly the same RGBA as its PNG, so nothing on screen changes (superseded the same day: the large sprites now also ship shrunk, see above). The PNGs stay the source art. `pnpm -F @cabn/asset-pipeline runtime-webp` makes the WebPs (part of `generate`; a no-op when they already match) and `tools/asset-pipeline/tests/runtime-webp.test.ts` fails if a PNG changed without its WebP. Hosts that copy `@cabn/cli`'s `dist/assets` get the new files as before; a host serving its own copy of the old `.png` names must switch to the `.webp` names. `dist/assets` is now cleared before the copy, so old PNGs don't linger there.
 - **Battle frames load after the world is up.** The 44 hit and defeat frames (a third of the sprite bytes) are no longer in the preload every visitor waits for; they load 2.5 s after the first world or shelf appears. A fight before they arrive uses the tween-only hit and defeat the engine already had for missing art.
 - **The minimap no longer redraws every frame while you stand still.** WorldScene pushes the player position every frame; the store now ignores an unchanged position, so the map SVG and every store selector stop rerunning 60 times a second when nobody moves.
-- **"347 bugs remain in this world" is now "347 monsters roam this world"** (zero: "Every monster here is defeated!"), with a hover note that monsters are spots cabn's code checks flagged. On a portfolio page the old line read as a count of real defects in the project.
+- **"347 bugs remain in this world" is now "347 monsters roam this world"** (zero: "Every monster here is defeated!"); the victory toast says "Every monster in this world is defeated." instead of "All bugs fixed in this world.", with a hover note that monsters are spots cabn's code checks flagged. On a portfolio page the old line read as a count of real defects in the project.
 - Measured on the portfolio site's `/play?world=cabn` with local Lighthouse 13.9.1 mobile settings (median of 5): 18.3 MB -> 5.7 MB transferred, images 16.8 MB -> 4.2 MB, speed index 8.9 s -> 5.5 s, time to interactive 27.9 s -> 23.2 s. Total blocking time did not move (~0.8 s); see the PR notes for what still runs on the main thread.
+
+## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
+
+- **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile
+  (`tools/asset-pipeline/src/world-art/biome-tiles.ts`) drew its one-pixel shadow line on every
+  side, including the sides it shares with the next ground tile, because a pixel just past the
+  tile's own edge counted as "not grass". On the field that showed as rows of faint outlined
+  rectangles around every clearing. A pixel across a shared side now counts as grass. The meadow,
+  grove and glade sheets and the shadow realm's netherrack/obsidian sheets are regenerated; nothing
+  else in the art changed. Tests: `tools/asset-pipeline/tests/biome-tiles.test.ts`.
+- **Props no longer stack on each other or sit across an arch.** Prop placement kept props apart
+  by centre distance only (60px for every kind) and only kept clear of the clearing's own arches.
+  Tall props overlapped: two cottages 88px apart drew as one two-storey house, and a cottage could
+  sit half under a neighbouring clearing's arch (props draw below arches, so it looked wrong too).
+  `dropOverlappingProps` (`render/propPlacement.ts`) now drops any planned prop whose drawn box
+  overlaps a kept prop or any clearing's arch by more than 10% of the smaller box. Dropping, not
+  re-sampling, leaves every other prop where it was. Measured on local builds: overlapping prop
+  pairs SafeAscent 20 -> 0, SaViMAE 4 -> 0 (mlb-fan-sentiment had 7, cabn 17, not re-measured);
+  props per world drop about 13% (SafeAscent 295 -> 256, SaViMAE 64 -> 54).
+## 2026-12-17 — Audit clean again: `semver` 7.8.6
+
+- **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
+  (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
+  only a transitive dependency here: of development tools (`@changesets/cli`, `sharp` in the
+  asset pipeline) and of `fastify` in the private backend, which never parses untrusted version
+  ranges. The lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+## 2026-12-21 — Files open once their folder has loaded; hosts can skip the git history request
+
+- **A file opened before its folder's data arrived showed "binary or unreadable file".** Seen on
+  `experiments/baselines.py` in the loosy-goose world: entering an arch whose folder chunk had not
+  loaded yet (it was not the nearest folder's, or its fetch failed) read the missing text as a
+  binary file. `WorldScene` now waits for that chunk, joining a fetch already in flight, and retries
+  a failed one twice (after 400 and 800 ms) before falling back to the old message
+  (`systems/chunkWait.ts`). A wait over half a second shows the loading panel ("Opening <file>…").
+  The pet's "review in spellbook" path, which had its own wait, now uses the same one. Tests:
+  `tests/chunkWait.test.ts`, `apps/demo/e2e/file-open-chunk-wait.spec.ts` (fails on the old code).
+- **New `CabnGame` option `history`, default `true`.** `history={false}` (and
+  `createCabnGame(..., { history: false })`) never requests `git/meta.json`, so a site whose worlds
+  were built with `--no-history` stops getting a 404 per world entry. The demo accepts `?history=0`
+  for its test (`apps/demo/e2e/history-opt-out.spec.ts`).
 
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
