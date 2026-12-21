@@ -18,6 +18,27 @@
   re-sampling, leaves every other prop where it was. Measured on local builds: overlapping prop
   pairs SafeAscent 20 -> 0, SaViMAE 4 -> 0 (mlb-fan-sentiment had 7, cabn 17, not re-measured);
   props per world drop about 13% (SafeAscent 295 -> 256, SaViMAE 64 -> 54).
+## 2026-12-17 — Audit clean again: `semver` 7.8.6
+
+- **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
+  (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
+  only a transitive dependency here: of development tools (`@changesets/cli`, `sharp` in the
+  asset pipeline) and of `fastify` in the private backend, which never parses untrusted version
+  ranges. The lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+## 2026-12-21 — Files open once their folder has loaded; hosts can skip the git history request
+
+- **A file opened before its folder's data arrived showed "binary or unreadable file".** Seen on
+  `experiments/baselines.py` in the loosy-goose world: entering an arch whose folder chunk had not
+  loaded yet (it was not the nearest folder's, or its fetch failed) read the missing text as a
+  binary file. `WorldScene` now waits for that chunk, joining a fetch already in flight, and retries
+  a failed one twice (after 400 and 800 ms) before falling back to the old message
+  (`systems/chunkWait.ts`). A wait over half a second shows the loading panel ("Opening <file>…").
+  The pet's "review in spellbook" path, which had its own wait, now uses the same one. Tests:
+  `tests/chunkWait.test.ts`, `apps/demo/e2e/file-open-chunk-wait.spec.ts` (fails on the old code).
+- **New `CabnGame` option `history`, default `true`.** `history={false}` (and
+  `createCabnGame(..., { history: false })`) never requests `git/meta.json`, so a site whose worlds
+  were built with `--no-history` stops getting a 404 per world entry. The demo accepts `?history=0`
+  for its test (`apps/demo/e2e/history-opt-out.spec.ts`).
 
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
