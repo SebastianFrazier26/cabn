@@ -107,7 +107,14 @@ describe("connection strings (leakedSecret.ts)", () => {
 	});
 
 	test("a real connection string is still found", () => {
-		const content = `const url = "postgres://app:Zq8vT2mLx91Rk@db.internal:5432/app";\n`;
+		// Joined at runtime, as in leakedSecret.test.ts, so cabn's own world has no magpie here.
+		const url = [
+			"postgres",
+			"://app:",
+			"Zq8vT2mLx91Rk",
+			"@db.internal:5432/app",
+		].join("");
+		const content = `const url = "${url}";\n`;
 		expect(runOn(leakedSecret, "src/db.ts", content)).toHaveLength(1);
 	});
 });

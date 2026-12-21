@@ -4,7 +4,7 @@ import { createCabnBus } from "./bridge/events.js";
 import { createCabnStore } from "./bridge/store.js";
 import { attachKeyboardFocusGate } from "./render/keyboardFocusGate.js";
 import type { BootSceneData } from "./scenes/BootScene.js";
-import { BootScene } from "./scenes/BootScene.js";
+import { BootScene, HISTORY_REGISTRY_KEY } from "./scenes/BootScene.js";
 import { FileScene } from "./scenes/FileScene.js";
 import { PreloadScene } from "./scenes/PreloadScene.js";
 import { ShelfScene } from "./scenes/ShelfScene.js";
@@ -36,6 +36,8 @@ export interface CabnGameOptions {
 	assetBaseUrl?: string;
 	/** false: no AI pets at all (no sprite, corner button, setup panel or chat). Default true. */
 	pets?: boolean;
+	/** false: never request the bundle's git history (`git/meta.json`), for worlds built without it. Default true. */
+	history?: boolean;
 }
 
 /**
@@ -121,6 +123,7 @@ export function createCabnGame(
 
 	game.registry.set("store", store);
 	game.registry.set("bus", bus);
+	game.registry.set(HISTORY_REGISTRY_KEY, options.history !== false);
 	game.registry.set(SCENE_LOADING_REGISTRY_KEY, sceneLoading);
 	const detachKeyboardFocusGate = attachKeyboardFocusGate(
 		game,
