@@ -538,7 +538,16 @@ export function createCabnStore(): StoreApi<CabnStore> {
 				activePortalPreview: null,
 			}),
 		setLoadedChunks: (loadedChunks) => set({ loadedChunks }),
-		setPlayerPos: (playerPos) => set({ playerPos }),
+		// WorldScene pushes the position every frame, walking or not; an
+		// unchanged one must not notify, or the minimap SVG and every selector
+		// rerun 60 times a second while the player stands still (2026-12-21
+		// mobile profile: most of the idle main-thread time).
+		setPlayerPos: (playerPos) =>
+			set((s) =>
+				s.playerPos.x === playerPos.x && s.playerPos.y === playerPos.y
+					? s
+					: { playerPos },
+			),
 		setSearchOpen: (searchOpen) => set({ searchOpen }),
 		setSpyglassOpen: (spyglassOpen) => set({ spyglassOpen }),
 		setBagOpen: (bagOpen) => set({ bagOpen }),
