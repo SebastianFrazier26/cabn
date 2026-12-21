@@ -72,6 +72,13 @@ export type CabnGameProps = ({ worldUrl: string } | { shelfUrl: string }) & {
 	assetBaseUrl?: string;
 	/** false hides and disables the AI pets entirely. Default true. Read when the game is created. */
 	pets?: boolean;
+	/**
+	 * false: never request the world's git history (`git/meta.json`), for a
+	 * host whose worlds were built with `--no-history`; the rift, timeline and
+	 * pensieve stay away, as they would after a 404. Default true. A change
+	 * re-creates the game.
+	 */
+	history?: boolean;
 };
 
 export function CabnGame(props: CabnGameProps): React.ReactElement {
@@ -86,6 +93,7 @@ export function CabnGame(props: CabnGameProps): React.ReactElement {
 	const shelfUrl = "shelfUrl" in props ? props.shelfUrl : undefined;
 	const { onGameReady, pdfWorkerUrl, owner, ownerSigns, assetBaseUrl } = props;
 	const pets = props.pets !== false;
+	const history = props.history !== false;
 	const signsApi = owner?.signs ?? ownerSigns;
 
 	useEffect(() => {
@@ -121,7 +129,11 @@ export function CabnGame(props: CabnGameProps): React.ReactElement {
 
 		const target: CabnGameTarget =
 			worldUrl !== undefined ? { worldUrl } : { shelfUrl: shelfUrl as string };
-		const next = createCabnGame(container, target, { assetBaseUrl, pets });
+		const next = createCabnGame(container, target, {
+			assetBaseUrl,
+			pets,
+			history,
+		});
 		setHandle(next);
 		onGameReady?.(next);
 
@@ -135,7 +147,7 @@ export function CabnGame(props: CabnGameProps): React.ReactElement {
 		// booted world/shelf at a different bundle mid-flight. Same for the
 		// asset base (textures are cached per game) and pets (a pet sprite is
 		// created with the world, not toggled).
-	}, [worldUrl, shelfUrl, assetBaseUrl, pets]);
+	}, [worldUrl, shelfUrl, assetBaseUrl, pets, history]);
 
 	return (
 		<div
