@@ -144,6 +144,7 @@ import {
 } from "../systems/archVariant.js";
 import { relocateMonsters } from "../systems/battle.js";
 import { touchChunk } from "../systems/chunkCache.js";
+import { waitForChunk } from "../systems/chunkWait.js";
 import {
 	type ClickTarget,
 	clampToBounds,
@@ -506,7 +507,9 @@ export class WorldScene extends Phaser.Scene {
 	/** Same shape, with `save.fileOverrides` spliced in — what portal entry/exit and the arch preview actually read from; recomputed via refreshEffectiveChunk() whenever a chunk (re)loads or an override changes. */
 	private effectiveChunkContents = new Map<string, Record<string, string>>();
 	private chunkLoadOrder: string[] = [];
-	private chunkFetchesInFlight = new Set<string>();
+	private chunkFetchesInFlight = new Map<string, Promise<boolean>>();
+	/** Bumped per portal entry that has to wait for its chunk; an older wait that finds it changed gives up. */
+	private portalEntryWait = 0;
 
 	private worldId = "";
 	private scenerySeed = "";
@@ -1271,35 +1274,12 @@ export class WorldScene extends Phaser.Scene {
 		this.bus.off("tool:opener-use", this.onOpenerUse);
 		this.bus.off("tool:walk-to-portal", this.onWalkToPortal);
 		this.bus.off("pet:open-file", this.onPetOpenFile);
-		this.bus.off("chunk:loaded", this.onPetChunkLoaded);
 	}
 
-	private petOpenPending: string | null = null;
-
-	/** The pet chat's "review in spellbook": opens the file straight from here (no walk), once its chunk is in. */
+	/** The pet chat's "review in spellbook": opens the file straight from here (no walk); enterPortal waits for its chunk. */
 	private onPetOpenFile = ({ portalId }: { portalId: string }): void => {
 		if (this.store.getState().mode !== "world") return;
-		const portal = this.portalsById.get(portalId);
-		if (!portal) return;
-		if (this.effectiveChunkContents.has(portal.clusterId)) {
-			this.enterPortal(portalId);
-			return;
-		}
-		this.petOpenPending = portalId;
-		this.bus.off("chunk:loaded", this.onPetChunkLoaded);
-		this.bus.on("chunk:loaded", this.onPetChunkLoaded);
-		const cluster = this.clustersById.get(portal.clusterId);
-		if (cluster && !this.chunkFetchesInFlight.has(cluster.id))
-			this.loadChunk(cluster);
-	};
-
-	private onPetChunkLoaded = ({ clusterId }: { clusterId: string }): void => {
-		const pending = this.petOpenPending;
-		const portal = pending ? this.portalsById.get(pending) : undefined;
-		if (!pending || !portal || portal.clusterId !== clusterId) return;
-		this.petOpenPending = null;
-		this.bus.off("chunk:loaded", this.onPetChunkLoaded);
-		if (this.store.getState().mode === "world") this.enterPortal(pending);
+		this.enterPortal(portalId);
 	};
 
 	// Rides the same ClickWalker as click-to-move (was a position tween), so
@@ -2972,9 +2952,9 @@ export class WorldScene extends Phaser.Scene {
 		);
 	}
 
-	private loadChunk(cluster: Cluster): void {
-		this.chunkFetchesInFlight.add(cluster.id);
-		this.fetchChunkFiles(cluster)
+	/** Resolves true once the chunk's files are in, false if the fetch failed. */
+	private loadChunk(cluster: Cluster): Promise<boolean> {
+		const fetching = this.fetchChunkFiles(cluster)
 			.then((files) => {
 				this.chunkContents.set(cluster.id, files);
 				this.refreshEffectiveChunk(cluster.id);
@@ -2991,16 +2971,20 @@ export class WorldScene extends Phaser.Scene {
 				}
 				this.store.getState().setLoadedChunks(order);
 				this.bus.emit("chunk:loaded", { clusterId: cluster.id });
+				return true;
 			})
 			.catch((err) => {
 				console.error(
 					`cabn: failed to load chunk for cluster "${cluster.id}"`,
 					err,
 				);
+				return false;
 			})
 			.finally(() => {
 				this.chunkFetchesInFlight.delete(cluster.id);
 			});
+		this.chunkFetchesInFlight.set(cluster.id, fetching);
+		return fetching;
 	}
 
 	/** Recomputes `effectiveChunkContents` for one cluster from its pristine chunk plus the current save's overrides — called after a (re)load and whenever an override is saved/reset. No-op if the chunk isn't loaded yet (the next loadChunk() will pick up the then-current save). */
@@ -3283,10 +3267,18 @@ export class WorldScene extends Phaser.Scene {
 		return false;
 	}
 
-	private enterPortal(target: string): void {
+	private enterPortal(target: string, chunkSettled = false): void {
 		const portal = this.portalsById.get(target);
 		if (!portal) return;
 		this.walker.cancel();
+		// A portal whose folder's chunk has not arrived (it is not the nearest
+		// cluster's, or its fetch failed) would read as content === null below,
+		// which means "binary file". Wait for it rather than show that.
+		if (!chunkSettled && !this.effectiveChunkContents.has(portal.clusterId)) {
+			this.enterPortalWhenChunkLoaded(target, portal.clusterId);
+			return;
+		}
+		this.portalEntryWait++;
 		// effectiveChunkContents (pristine + any saved override), not
 		// chunkContents directly — a portal with a quill edit always opens to
 		// the edited text, here and everywhere else that reads file content.
@@ -3336,6 +3328,36 @@ export class WorldScene extends Phaser.Scene {
 					: {}),
 			});
 		}
+	}
+
+	private enterPortalWhenChunkLoaded(target: string, clusterId: string): void {
+		const cluster = this.clustersById.get(clusterId);
+		if (!cluster) {
+			this.enterPortal(target, true);
+			return;
+		}
+		const wait = ++this.portalEntryWait;
+		const fileName = target.split("/").pop() ?? target;
+		const loading = this.store.getState().beginLoading(`Opening ${fileName}…`);
+		const stillWanted = () =>
+			wait === this.portalEntryWait &&
+			this.sys.isActive() &&
+			this.store.getState().mode === "world";
+		void waitForChunk({
+			load: () =>
+				this.effectiveChunkContents.has(clusterId)
+					? Promise.resolve(true)
+					: (this.chunkFetchesInFlight.get(clusterId) ??
+						this.loadChunk(cluster)),
+			stillWanted,
+		})
+			.then((outcome) => {
+				if (outcome === "cancelled") return;
+				// Loaded: the chunk is in now. Failed after retries: the old
+				// "unreadable file" view is the honest answer.
+				this.enterPortal(target, true);
+			})
+			.finally(() => this.store.getState().endLoading(loading));
 	}
 
 	private persistPlayerPos(): void {
@@ -3418,7 +3440,7 @@ export class WorldScene extends Phaser.Scene {
 		this.nearWebPortalId = null;
 		this.heroMount = INITIAL_HERO_MOUNT;
 		this.portalsInRange = new Set();
-		this.petOpenPending = null;
+		this.portalEntryWait++;
 		this.layerPathBake = null;
 	}
 

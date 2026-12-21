@@ -8,6 +8,9 @@ import { applyE2eLowRes } from "./e2eLowRes";
 // writes a shelf.json listing them here, under public/, so it's served as a
 // static file by both `vite` (dev) and the production build.
 const SHELF_URL = "/worlds/shelf.json";
+// ?history=0 exercises CabnGame's history={false} (e2e/history-opt-out.spec.ts); the demo's worlds do ship history.
+const HISTORY =
+	new URLSearchParams(window.location.search).get("history") !== "0";
 
 // Ships in every build (this file's code runs regardless), but only ever
 // touches `window` when a page is explicitly loaded with ?e2e=1 — the CI
@@ -70,6 +73,7 @@ export function App(): React.ReactElement {
 					shelfUrl={SHELF_URL}
 					onGameReady={exposeTestHookIfRequested}
 					pdfWorkerUrl={pdfWorkerUrl}
+					history={HISTORY}
 				/>
 			</div>
 		</div>
