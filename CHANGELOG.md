@@ -31,6 +31,75 @@
 - **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
   metrics probe, and Courier New's underscore sits below it, so `random_drop` drew as `random drop`.
   File-view text now has 4px of bottom padding.
+## 2026-12-21 — Example keys in docs and tests no longer spawn magpies in cabn's own world
+
+- **`cabn-allow-secret` marker.** A line that carries `cabn-allow-secret` outside the matched value
+  (as a code comment, or `<!-- cabn-allow-secret -->` in markdown) no longer spawns a magpie
+  (`ALLOW_SECRET_MARKER` in `annotate/leakedSecret.ts`). Only that line, only the magpie: the pets'
+  redaction and the git-history filter (`findLeakedSecretSpans`) still treat the value as a secret.
+  Markdown and other prose are still scanned, and no key pattern was loosened. The marker only
+  counts on lines of up to 2,000 characters, so on a minified line it hides nothing. Writing it
+  next to a key in the spellbook does not defeat that key's magpie: the battle re-check ignores the
+  marker, and a marker comment does not change the line's rule. Rejected: skipping
+  markdown files (real keys get pasted into READMEs and notes vaults) and requiring each provider's
+  full key shape (misses older formats; a 13-character database password is realistic).
+- **cabn's own world had seven magpies, not all in the changelog.** One was this changelog quoting
+  the demo's planted fake key (now marked). Three were literal fake keys in converter tests
+  (`redos.test.ts`, `quadratics.test.ts`), which now join their strings at runtime like
+  `leakedSecret.test.ts` already did. The other three are deliberate and stay: the demo
+  project's two planted secrets in `apps/demo/sample-project/src/plantNamer.ts` (the demo's
+  magpies) and the `taxonomy-world` test fixture, whose test expects its magpie.
+## 2026-12-21 — Live embeds refuse when they cannot confirm they are allowed
+
+- **The embed gate fails closed.** The owner's ruling (2026-12-20) on the open 2026-10-22 question was "refuse when
+  unsure". The policy it asked about is already in place since 0.2.0 (#18): an injected config owns
+  the embed allowlist, and with an injected config that names none, nothing embeds. One runtime
+  check still let an embed through when unsure: `shouldMountEmbed` refuses to frame the host page's
+  own origin, but when the page origin was unknown (no `window`, an empty origin, an unparseable
+  url) it treated the frame as cross-origin and allowed it. It now treats "unknown" as "might be the
+  same origin" and shows the link card instead. An opaque `null` origin (sandboxed or `file://`
+  host) is still allowed, because no real site can share it. No change for a normal page in a
+  browser. Tests: `tests/embedGuard.test.ts`.
+
+## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
+
+- **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile
+  (`tools/asset-pipeline/src/world-art/biome-tiles.ts`) drew its one-pixel shadow line on every
+  side, including the sides it shares with the next ground tile, because a pixel just past the
+  tile's own edge counted as "not grass". On the field that showed as rows of faint outlined
+  rectangles around every clearing. A pixel across a shared side now counts as grass. The meadow,
+  grove and glade sheets and the shadow realm's netherrack/obsidian sheets are regenerated; nothing
+  else in the art changed. Tests: `tools/asset-pipeline/tests/biome-tiles.test.ts`.
+- **Props no longer stack on each other or sit across an arch.** Prop placement kept props apart
+  by centre distance only (60px for every kind) and only kept clear of the clearing's own arches.
+  Tall props overlapped: two cottages 88px apart drew as one two-storey house, and a cottage could
+  sit half under a neighbouring clearing's arch (props draw below arches, so it looked wrong too).
+  `dropOverlappingProps` (`render/propPlacement.ts`) now drops any planned prop whose drawn box
+  overlaps a kept prop or any clearing's arch by more than 10% of the smaller box. Dropping, not
+  re-sampling, leaves every other prop where it was. Measured on local builds: overlapping prop
+  pairs SafeAscent 20 -> 0, SaViMAE 4 -> 0 (mlb-fan-sentiment had 7, cabn 17, not re-measured);
+  props per world drop about 13% (SafeAscent 295 -> 256, SaViMAE 64 -> 54).
+## 2026-12-17 — Audit clean again: `semver` 7.8.6
+
+- **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
+  (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
+  only a transitive dependency here: of development tools (`@changesets/cli`, `sharp` in the
+  asset pipeline) and of `fastify` in the private backend, which never parses untrusted version
+  ranges. The lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+## 2026-12-21 — Files open once their folder has loaded; hosts can skip the git history request
+
+- **A file opened before its folder's data arrived showed "binary or unreadable file".** Seen on
+  `experiments/baselines.py` in the loosy-goose world: entering an arch whose folder chunk had not
+  loaded yet (it was not the nearest folder's, or its fetch failed) read the missing text as a
+  binary file. `WorldScene` now waits for that chunk, joining a fetch already in flight, and retries
+  a failed one twice (after 400 and 800 ms) before falling back to the old message
+  (`systems/chunkWait.ts`). A wait over half a second shows the loading panel ("Opening <file>…").
+  The pet's "review in spellbook" path, which had its own wait, now uses the same one. Tests:
+  `tests/chunkWait.test.ts`, `apps/demo/e2e/file-open-chunk-wait.spec.ts` (fails on the old code).
+- **New `CabnGame` option `history`, default `true`.** `history={false}` (and
+  `createCabnGame(..., { history: false })`) never requests `git/meta.json`, so a site whose worlds
+  were built with `--no-history` stops getting a 404 per world entry. The demo accepts `?history=0`
+  for its test (`apps/demo/e2e/history-opt-out.spec.ts`).
 
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
@@ -1163,7 +1232,7 @@ Supersedes the same-day "Git multiverse" entry's representation, universe prebui
   - **Rules anchor on content, not position**: the imp, magpie, unreachable-code and debug rules hash the whitespace-normalized text of the offending line. Adding a line above a monster no longer counts as fixing it, which the older loc-based rules still allow.
   - **Bounded work**: the tree-based annotators skip files over 200k characters. All three share one Lezer parse per file through a one-slot cache. The generic secret regex skips lines over 2000 characters. Every class has a per-file cap.
   - **Engine**: `BootScene` fetches `monsters.json` next to `media.json` (any failure means no extra monsters) and merges it into the manifest once, so no scene or HUD code changed. `systems/battle.ts` re-checks the new classes on save, using the limit stored in a CodeSmell rule and the line check for external findings. The spellbook's live error list picks the new annotators up automatically. `monsterDisplay.ts` has display names for the new species.
-  - **Demo**: `sample-project` gains `lib/forecast.py` (an imp), `src/plantNamer.ts` (two magpies, an unused import, unreachable code, a debug log), `src/compost.ts` (deep nesting and a duplicated block) and an unused import in `lib/models.py`. `apps/demo/sample-findings.eslint.json`, fed in by `build-world.mjs`, adds two shades. The planted Anthropic key is `sk-ant-demo-cabnFakeKeyForTheMagpie42`. It matches cabn's own `sk-ant-` pattern but not Anthropic's real format (`sk-ant-api03-` plus a fixed-length body), which GitHub's secret scanning and push protection look for. The generic webhook secret matches only cabn's entropy check, not any provider pattern. Test files build every secret-shaped string at runtime by joining parts, so no scanner ever sees one in the source.
+  - **Demo**: `sample-project` gains `lib/forecast.py` (an imp), `src/plantNamer.ts` (two magpies, an unused import, unreachable code, a debug log), `src/compost.ts` (deep nesting and a duplicated block) and an unused import in `lib/models.py`. `apps/demo/sample-findings.eslint.json`, fed in by `build-world.mjs`, adds two shades. The planted Anthropic key is `sk-ant-demo-cabnFakeKeyForTheMagpie42`. It matches cabn's own `sk-ant-` pattern but not Anthropic's real format (`sk-ant-api03-` plus a fixed-length body), which GitHub's secret scanning and push protection look for. The generic webhook secret matches only cabn's entropy check, not any provider pattern. Test files build every secret-shaped string at runtime by joining parts, so no scanner ever sees one in the source. <!-- cabn-allow-secret: the demo's planted fake key -->
   - **Tests**: converter +108 (per-annotator true positives and false-positive guards including each known grammar gap, the self-corpus check, the adapters and path resolution, a `taxonomy-world` fixture end to end checking the `world.json`/`monsters.json` split, the merge, determinism and cabn.json limits), world-schema +4, engine +6 (re-check per class, display names), cli +2 (`--findings` tally and boundary errors) plus `monsters.json` in the bundle listing and `cabn serve`.
 
 - Portal-type arches. The user asked for "the portal frame [to] change for readmes vs. python vs. C# vs. ruby vs. images vs. websites etc." Every world arch now carries a light, readable nod to its file's type. The silhouette, the 128x176 opening in the 256px frame (`PORTAL_OPENING_FRAME_PX`) and the frame geometry are identical for every type, so in-arch previews, live web pages, click targets and orbiting monsters behave exactly as before.
