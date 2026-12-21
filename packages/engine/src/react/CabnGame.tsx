@@ -73,6 +73,14 @@ export type CabnGameProps = ({ worldUrl: string } | { shelfUrl: string }) & {
 	assetBaseUrl?: string;
 	/** false hides and disables the AI pets entirely. Default true. Read when the game is created. */
 	pets?: boolean;
+	/**
+	 * true lets the markdown preview load pictures from absolute `https:`
+	 * addresses (nothing else; see `safeImageUrl`). Default false: images show
+	 * as their alt text. The host page's CSP must allow `img-src https:`, and
+	 * a viewer's browser then contacts image hosts the repo's author chose
+	 * (README, "Images in the markdown preview").
+	 */
+	markdownImages?: boolean;
 };
 
 export function CabnGame(props: CabnGameProps): React.ReactElement {
@@ -151,7 +159,10 @@ export function CabnGame(props: CabnGameProps): React.ReactElement {
 					<PortalLivePage store={handle.store} bus={handle.bus} />
 					<FileOverlay store={handle.store} />
 					<FileStatusLine store={handle.store} bus={handle.bus} />
-					<MarkdownPreview store={handle.store} />
+					<MarkdownPreview
+						store={handle.store}
+						images={props.markdownImages === true}
+					/>
 					<PortalPreviewDock store={handle.store} bus={handle.bus} />
 					<ShelfWorldCard store={handle.store} />
 					<ToolHotbar store={handle.store} bus={handle.bus} owner={owner} />

@@ -82,7 +82,7 @@ test("markdown preview: renders, toggles back to source, keeps untrusted markup 
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	await page.keyboard.type(
-		'[bad](javascript:window.__mdx=1) [good](https://example.com/) <img src=x onerror="window.__mdx=2"> <script>window.__mdx=3</script>',
+		'[bad](javascript:window.__mdx=1) [good](https://example.com/) <img src=x onerror="window.__mdx=2"> <script>window.__mdx=3</script> ![a pic](https://example.com/p.png)',
 	);
 	await page.waitForTimeout(300);
 	await page.keyboard.press("Alt+KeyP");
@@ -93,7 +93,11 @@ test("markdown preview: renders, toggles back to source, keeps untrusted markup 
 	await expect(good).toHaveAttribute("href", "https://example.com/");
 	await expect(good).toHaveAttribute("target", "_blank");
 	await expect(good).toHaveAttribute("rel", "noopener noreferrer");
+	// The demo leaves CabnGame's markdownImages off, so even an https image stays alt text.
 	await expect(preview.locator("img, script, iframe")).toHaveCount(0);
+	await expect(preview.getByTestId("cabn-md-image-alt")).toHaveText(
+		"[image: a pic]",
+	);
 	await expect(preview).toContainText("<img src=x onerror=");
 	await page.waitForTimeout(500);
 	expect(

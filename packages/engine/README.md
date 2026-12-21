@@ -22,6 +22,7 @@ Two optional props cover hosting:
 
 - `assetBaseUrl` (default `"/assets"`): where the host serves cabn's sprite set (`originals/`, `placeholders/`, as copied from `assets/generated`), for example a CDN prefix. It is one setting per page: the last `CabnGame` mounted sets it for all. Changing it re-creates the game.
 - `pets` (default `true`): `false` removes the AI pets entirely. No sprite, corner button, setup panel or chat.
+- `markdownImages` (default `false`): `true` lets the file view's markdown preview load pictures. See "Images in the markdown preview" below before turning it on.
 
 `createCabnGame(container, target, { assetBaseUrl, pets })` takes the same options.
 
@@ -30,6 +31,20 @@ A world whose `showcase.json` names a hero site (cabn.json `sites[].hero`) stand
 Real code execution (`LocalRunProvider`) is not part of the main entry point — it lives behind `@cabn/engine/local-exec`, meant only for a `cabn serve --allow-exec` host page. Every other consumer, including this package's main export, only ever simulates a run (`TraceProvider`).
 
 The same split applies to repository writes: `CabnGame`'s optional `owner` prop takes an `OwnerCapability`, and the HTTP client that implements it (`createOwnerGitClient`) lives behind `@cabn/engine/owner`, imported only by a `cabn serve --owner` host page. Git history (the rift, universe picker, pensieve and map timeline) needs no capability: it reads the bundle's read-only `git/` directory with isomorphic-git (a lazy chunk, loaded on first use, with a `Buffer` polyfill) and converts other branches in the browser on demand. A host needs no configuration for it, but a bundler must be able to split dynamic imports for it to stay out of the first load.
+
+## Images in the markdown preview
+
+Off by default: the preview shows an image as `[image: alt text]` and the browser fetches nothing. With `<CabnGame markdownImages />` the preview loads a picture only when its address is an absolute `https:` URL. It refuses `http:`, `data:`, `blob:`, relative (`img/a.png`, `/a.png`), protocol-relative (`//host/a.png`), addresses with a user name or password, and `localhost` or IP-address hosts; those keep showing the alt text. An allowed picture loads lazily, with `referrerpolicy="no-referrer"` and `crossorigin="anonymous"` (no cookies or other credentials are sent), at most the preview's width and 360px tall. If it fails to load, or the image host does not allow anonymous cross-origin requests, the alt text is shown instead.
+
+The engine does not change your page's Content Security Policy. Your page must allow it, by adding `https:` to `img-src`, for example:
+
+```
+img-src 'self' data: blob: https:;
+```
+
+Keep whatever `img-src` sources your page already lists and add `https:` to them. Without it the browser blocks the request and the alt text is shown.
+
+Privacy trade-off: with this on, a visitor's browser contacts image hosts chosen by the author of each repository shown in your worlds, not by you. Those hosts see the visitor's IP address, user agent and request time, and the `Origin` header names your site (the referrer is not sent). A repository author can use this to learn who opened a markdown file and when. Leave it off unless you trust the repositories your page shows.
 
 ## Portal previews
 

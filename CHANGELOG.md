@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-21 — Markdown previews can show pictures, if the host page allows it
+
+- **New `CabnGame` option `markdownImages`, off by default.** With it on, the markdown preview loads
+  images whose address is an absolute `https:` URL (`safeImageUrl` in `systems/markdownRender.ts`).
+  Refused, and shown as `[image: alt]` as before: `http:`, `data:`, `blob:`, relative,
+  protocol-relative, user:password URLs, and `localhost`/IP-address hosts. Allowed images load
+  lazily with no referrer and `crossorigin="anonymous"` (no cookies), capped at the preview's width
+  and 360px tall, and fall back to the alt text if they fail. The engine changes no CSP: a host that
+  turns this on must add `https:` to its `img-src`, and accepts that viewers' browsers contact image
+  hosts picked by repository authors (`packages/engine/README.md`, "Images in the markdown
+  preview"). The demo leaves it off. Tests: `tests/markdownRender.test.ts` (accepted and refused
+  addresses), `tests/markdownImage.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts` (off by
+  default).
+
 ## 2026-12-21 — Markdown files get a rendered preview
 
 - **Preview / Source toggle in the file view.** A markdown file opens on its page as before (the
@@ -13,7 +27,8 @@
   and no `dangerouslySetInnerHTML`, so raw HTML (`<script>`, `<img onerror>`, ...) shows as inert
   text. Only absolute http(s) links get an `href` (the existing `safeHref`); they open in a new tab
   with `rel="noopener noreferrer"` and no referrer. `javascript:`, `data:`, relative and `//host`
-  links render as plain text. Images are not loaded; the preview shows `[image: alt]`. Output is
+  links render as plain text. Images are not loaded; the preview shows `[image: alt]` (superseded:
+  a host can now opt in to `https:` images, see the entry above). Output is
   capped at 2,000 blocks and nesting at 12 levels. `@lezer/markdown` and `@lezer/common` become
   direct, pinned dependencies of `@cabn/engine` (both were already installed); no new package.
   Tests: `tests/markdownRender.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts`.

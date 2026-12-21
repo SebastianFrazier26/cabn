@@ -3,6 +3,7 @@ import {
 	type MdBlock,
 	type MdInline,
 	renderMarkdown,
+	safeImageUrl,
 } from "../src/systems/markdownRender.js";
 
 const blocks = (src: string) => renderMarkdown(src).blocks;
@@ -140,7 +141,28 @@ describe("renderMarkdown: untrusted input stays inert", () => {
 
 	test("images are described, not loaded as links", () => {
 		expect(inline("![a logo](https://x.example/l.png)")).toEqual([
-			{ kind: "image", alt: "a logo", src: "https://x.example/l.png" },
+			{
+				kind: "image",
+				alt: "a logo",
+				src: "https://x.example/l.png",
+				url: "https://x.example/l.png",
+			},
+		]);
+	});
+
+	test("an image with a refused address keeps its source but no url", () => {
+		expect(inline("![pic](./pic.png)")).toEqual([
+			{ kind: "image", alt: "pic", src: "./pic.png", url: null },
+		]);
+	});
+
+	test("a reference-style image goes through the same check", () => {
+		const src =
+			"![a][r] ![b][s]\n\n[r]: https://x.example/a.png\n[s]: http://x.example/b.png";
+		const images = inline(src).filter((n) => n.kind === "image");
+		expect(images.map((n) => n.kind === "image" && n.url)).toEqual([
+			"https://x.example/a.png",
+			null,
 		]);
 	});
 
@@ -155,5 +177,41 @@ describe("renderMarkdown: untrusted input stays inert", () => {
 		expect(() =>
 			renderMarkdown(`${"*".repeat(3000)}x${"*".repeat(3000)}`),
 		).not.toThrow();
+	});
+});
+
+describe("safeImageUrl", () => {
+	test.each([
+		"https://x.example/l.png",
+		"https://img.shields.io/badge/ci-passing-green.svg",
+		"HTTPS://X.example/a.png",
+		"  https://x.example/padded.png  ",
+	])("accepts %s", (raw) => {
+		expect(safeImageUrl(raw)).toBe(new URL(raw.trim()).href);
+	});
+
+	test.each([
+		["http", "http://x.example/l.png"],
+		["data", "data:image/png;base64,iVBORw0KGgo="],
+		["data svg", "data:image/svg+xml,<svg onload=alert(1)>"],
+		["blob", "blob:https://x.example/0b2c"],
+		["javascript", "javascript:alert(1)"],
+		["relative", "img/l.png"],
+		["root-relative", "/img/l.png"],
+		["dot-relative", "./l.png"],
+		["protocol-relative", "//x.example/l.png"],
+		["backslash protocol-relative", "\\\\x.example/l.png"],
+		["file", "file:///etc/passwd"],
+		["credentials", "https://user:pass@x.example/l.png"],
+		["username only", "https://user@x.example/l.png"],
+		["localhost", "https://localhost/l.png"],
+		["localhost subdomain", "https://a.localhost/l.png"],
+		["ipv4", "https://192.168.1.1/l.png"],
+		["ipv4 shorthand", "https://0x7f.1/l.png"],
+		["ipv6", "https://[::1]/l.png"],
+		["empty", ""],
+		["https without host", "https:"],
+	])("refuses %s", (_name, raw) => {
+		expect(safeImageUrl(raw)).toBeNull();
 	});
 });

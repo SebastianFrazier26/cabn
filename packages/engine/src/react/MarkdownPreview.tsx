@@ -9,10 +9,13 @@ import {
 } from "../systems/markdownRender.js";
 import { detectMac } from "../systems/spellbookTools.js";
 import { KEYBOARD_OWNER_ATTR } from "../systems/uiFocus.js";
+import { MarkdownImage, MarkdownImagesAllowed } from "./MarkdownImage.js";
 import { useCabnStore } from "./useCabnStore.js";
 
 export interface MarkdownPreviewProps {
 	store: StoreApi<CabnStore>;
+	/** Load `https:` images (CabnGame's `markdownImages`). Off: images show as their alt text. */
+	images?: boolean;
 }
 
 /**
@@ -22,6 +25,7 @@ export interface MarkdownPreviewProps {
  */
 export function MarkdownPreview({
 	store,
+	images = false,
 }: MarkdownPreviewProps): React.ReactElement | null {
 	const mode = useCabnStore(store, (s) => s.mode);
 	const open = useCabnStore(store, (s) => s.markdownPreview);
@@ -153,10 +157,12 @@ export function MarkdownPreview({
 						color: "var(--cabn-text)",
 					}}
 				>
-					{rendered?.blocks.map((block, i) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: one render of a parsed document, never reordered.
-						<Block key={i} block={block} />
-					))}
+					<MarkdownImagesAllowed.Provider value={images}>
+						{rendered?.blocks.map((block, i) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: one render of a parsed document, never reordered.
+							<Block key={i} block={block} />
+						))}
+					</MarkdownImagesAllowed.Provider>
 					{rendered?.truncated && (
 						<p style={{ color: "var(--cabn-text-secondary)" }}>
 							(The rest of this file is too long to preview. Switch to the
@@ -373,13 +379,12 @@ function Inline({ nodes }: { nodes: MdInline[] }): React.ReactElement {
 						);
 					case "image":
 						return (
-							<span
+							<MarkdownImage
 								key={key}
-								title={node.src}
-								style={{ color: "var(--cabn-text-secondary)" }}
-							>
-								[image: {node.alt || "untitled"}]
-							</span>
+								alt={node.alt}
+								src={node.src}
+								url={node.url}
+							/>
 						);
 					case "link":
 						return node.href ? (

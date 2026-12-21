@@ -16,8 +16,12 @@ export type MdInline =
 	| { kind: "code"; text: string }
 	/** `href` null: the target was not an absolute http(s) URL, so it renders as plain text. */
 	| { kind: "link"; href: string | null; children: MdInline[] }
-	/** Never loaded: a repo's images can point anywhere, so the preview shows the alt text. */
-	| { kind: "image"; alt: string; src: string }
+	/**
+	 * `src` as written; `url` the address the preview may load, null when
+	 * `safeImageUrl` refuses it. Loading is still off unless the host opts in
+	 * (CabnGame's `markdownImages`); otherwise the alt text is shown.
+	 */
+	| { kind: "image"; alt: string; src: string; url: string | null }
 	| { kind: "break" };
 
 export type MdAlign = "left" | "center" | "right" | null;
@@ -381,7 +385,8 @@ function toInline(node: SyntaxNode, ctx: Ctx, depth: number): MdInline | null {
 			return link(node, ctx, depth);
 		case "Image": {
 			const { text, href } = linkParts(node, ctx);
-			return { kind: "image", alt: text, src: href ?? "" };
+			const src = href ?? "";
+			return { kind: "image", alt: text, src, url: safeImageUrl(src) };
 		}
 		case "HTMLTag":
 		case "Comment":
@@ -397,6 +402,34 @@ function inlineCodeText(raw: string): string {
 	let text = raw.slice(fence, raw.length - fence).replace(/\n/g, " ");
 	if (/^ .*[^ ].* $/.test(text)) text = text.slice(1, -1);
 	return text;
+}
+
+/**
+ * An image address a viewer's browser may fetch: absolute `https:` only, so
+ * no `http:`, `data:`, `blob:`, relative or protocol-relative (`//host`)
+ * address, which `new URL` without a base rejects. Refuses embedded
+ * credentials, and `localhost`/IP-literal hosts so a repo cannot point a
+ * viewer's browser at their own machine or network.
+ */
+export function safeImageUrl(raw: string): string | null {
+	const trimmed = raw.trim();
+	if (!/^https:/i.test(trimmed)) return null;
+	let url: URL;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== "https:" || url.username || url.password) return null;
+	const host = url.hostname.toLowerCase();
+	if (
+		host === "localhost" ||
+		host.endsWith(".localhost") ||
+		host.startsWith("[") ||
+		/^[\d.]+$/.test(host)
+	)
+		return null;
+	return url.href;
 }
 
 /** The URL a link or image points at: inline `(url)`, or a `[label]`/`[text][label]` reference. */
