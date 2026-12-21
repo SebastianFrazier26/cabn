@@ -248,14 +248,18 @@ export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_sof
 
 // The guide NPC (tools/asset-pipeline's pixelmaps/guide-npc.ts): three idle
 // frames on the player's own 24x32 grid at soften's cellSize 16, so she's
-// drawn at the player's 0.125 scale and stands exactly as tall. The bubble is
-// the same density; the portrait is a React <img> in the dialogue box, not a
-// Phaser texture. Optional: without the strip WorldScene draws a tinted
-// player sprite in her place.
+// drawn at the player's 0.125 scale and stands exactly as tall. Frame size
+// and scale are of the source art: the served strip may be shrunk
+// (artDownscale.ts), so guideNpc.ts slices it into GUIDE_NPC_FRAME_COUNT
+// frames and scales it by its real size (render/sourceScale.ts). The bubble
+// is the same density; the portrait is a React <img> in the dialogue box,
+// not a Phaser texture. Optional: without the strip WorldScene draws a
+// tinted player sprite in her place.
 export const GUIDE_NPC_KEY = "npc-guide";
 export const GUIDE_NPC_PATH = `${ASSET_BASE}/placeholders/npc_guide_strip_soft.webp`;
 export const GUIDE_NPC_FRAME_WIDTH = 384;
 export const GUIDE_NPC_FRAME_HEIGHT = 512;
+export const GUIDE_NPC_FRAME_COUNT = 3;
 export const GUIDE_NPC_SCALE = 0.125;
 export const GUIDE_NPC_IDLE_ANIM = "npc-guide-idle";
 export const GUIDE_NPC_BUBBLE_KEY = "npc-guide-bubble";
@@ -270,9 +274,11 @@ export const SIGNPOST_PATH = `${ASSET_BASE}/placeholders/prop_seyn_sign_soft.web
 
 // AI pets (tools/asset-pipeline's pixelmaps/pets.ts): four frames (idle,
 // blink, walk A, walk B) on a 16x16 grid at cellSize 16, drawn at the
-// player's 0.125 scale. Optional, like the guide: a missing strip draws a
-// tinted spark instead.
+// player's 0.125 scale (source-art numbers; sliced and scaled by the served
+// strip's real size like the guide's). Optional, like the guide: a missing
+// strip draws a tinted spark instead.
 export const PET_FRAME_SIZE = 256;
+export const PET_FRAME_COUNT = 4;
 export const PET_SCALE = 0.125;
 export function petTextureKey(species: string): string {
 	return `pet-${species}`;

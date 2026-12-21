@@ -54,9 +54,12 @@ import {
 	CABIN_SCALE,
 	CASTLE_KEEP_TARGET_HEIGHT_PX,
 	fitSpriteToSize,
+	SHELF_CABIN_RAW_HEIGHT_PX,
 	SHELF_CABIN_SCALE,
+	WIZARD_TOWER_RAW_HEIGHT_PX,
 	WIZARD_TOWER_SCALE,
 } from "../render/scale.js";
+import { scaleForSource } from "../render/sourceScale.js";
 import { computeWorldBounds as sharedComputeWorldBounds } from "../render/worldBounds.js";
 import {
 	attachSky,
@@ -77,6 +80,7 @@ import {
 	newlyApproached,
 	type PortalPoint,
 } from "../systems/portalApproach.js";
+import { createPositionThrottle } from "../systems/positionThrottle.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
 import type { ScatterExclusion } from "../systems/scatter.js";
@@ -112,7 +116,7 @@ const CABIN_PATH_EXCLUSION_RADIUS = 26;
 const CASTLE_KEEP_DISTANCE = 260;
 /** How much of the per-world theme tint reaches the procedural cabin (systems/theme.ts's subtleTint). Higher than WorldScene's cabinet (0.35) because the cabin's tint is what tells worlds apart on the shelf, but still well short of full strength, which muddies the warm windows and ivy. */
 const SHELF_CABIN_TINT_STRENGTH = 0.5;
-/** A cabin sprite is ~116px across (procedural 832px art at SHELF_CABIN_SCALE; the photographic fallback is ~128px at CABIN_SCALE) — this keeps edge scenery a clear step back from it and its enter radius. */
+/** A cabin sprite is ~116px across (procedural art at SHELF_CABIN_SCALE; the photographic fallback is ~128px at CABIN_SCALE) — this keeps edge scenery a clear step back from it and its enter radius. */
 const CABIN_SCENERY_CLEARANCE = 110;
 const SHELF_PROPS_NEAR_TOWER = ["lamp-post", "bench", "flower-bed"] as const;
 
@@ -136,6 +140,7 @@ export class ShelfScene extends Phaser.Scene {
 	private shelfUrl = "";
 	private availability!: AssetAvailability;
 	private store!: StoreApi<CabnStore>;
+	private readonly publishPlayerPos = createPositionThrottle();
 	private bus!: CabnBus;
 
 	private cabins: CabinPlacement[] = [];
@@ -357,7 +362,17 @@ export class ShelfScene extends Phaser.Scene {
 			0,
 			available ? OPTIONAL_ASSET_KEYS.wizardTower : ASSET_KEYS.cabinet,
 		);
-		sprite.setScale(available ? WIZARD_TOWER_SCALE : CABIN_SCALE).setDepth(2);
+		sprite
+			.setScale(
+				available
+					? scaleForSource(
+							sprite.frame.height,
+							WIZARD_TOWER_RAW_HEIGHT_PX,
+							WIZARD_TOWER_SCALE,
+						)
+					: CABIN_SCALE,
+			)
+			.setDepth(2);
 		// The tower has no per-world theme of its own; a fixed neutral tint just
 		// distinguishes the cabinet-fallback tower from a regular cabinet.
 		if (!available) sprite.setTint(PALETTE.trail);
@@ -548,7 +563,15 @@ export class ShelfScene extends Phaser.Scene {
 				procedural ? SHELF_CABIN_KEY : ASSET_KEYS.cabin,
 			);
 			sprite
-				.setScale(procedural ? SHELF_CABIN_SCALE : CABIN_SCALE)
+				.setScale(
+					procedural
+						? scaleForSource(
+								this.textures.getFrame(SHELF_CABIN_KEY).height,
+								SHELF_CABIN_RAW_HEIGHT_PX,
+								SHELF_CABIN_SCALE,
+							)
+						: CABIN_SCALE,
+				)
 				.setTint(
 					procedural
 						? subtleTint(theme.tint, SHELF_CABIN_TINT_STRENGTH)
@@ -657,7 +680,7 @@ export class ShelfScene extends Phaser.Scene {
 		});
 	};
 
-	update(_time: number, delta: number): void {
+	update(time: number, delta: number): void {
 		const lerp = followLerp(0.1, delta);
 		this.cameras.main.setLerp(lerp, lerp);
 		const { pos, arrivedAt } = drivePlayer(
@@ -667,7 +690,8 @@ export class ShelfScene extends Phaser.Scene {
 			delta,
 			this.playerTextures,
 		);
-		this.store.getState().setPlayerPos(pos);
+		if (this.publishPlayerPos(pos, time))
+			this.store.getState().setPlayerPos(pos);
 		this.handleCabinApproach(pos);
 		this.publishNearCabin(pos);
 		if (arrivedAt?.kind === "cabin") {

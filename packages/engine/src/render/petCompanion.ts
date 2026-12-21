@@ -3,6 +3,7 @@ import type { StoreApi } from "zustand/vanilla";
 import {
 	assetUrl,
 	FX_SPARK_KEY,
+	PET_FRAME_COUNT,
 	PET_FRAME_SIZE,
 	PET_SCALE,
 	petStripPath,
@@ -27,6 +28,7 @@ import {
 	type LightPool,
 	updateLightPool,
 } from "./lightPools.js";
+import { scaleForSource, sliceStrip } from "./sourceScale.js";
 
 const DISPLAY = PET_FRAME_SIZE * PET_SCALE;
 /** Enter talks to the pet within this distance — it trails ~30px behind, so it's in reach whenever nothing nearer (a portal, a sign, Wren, the bonfire) claims Enter first. */
@@ -147,10 +149,7 @@ export class PetCompanion {
 			this.createSprite(species);
 			return;
 		}
-		this.scene.load.spritesheet(key, assetUrl(petStripPath(species)), {
-			frameWidth: PET_FRAME_SIZE,
-			frameHeight: PET_FRAME_SIZE,
-		});
+		this.scene.load.image(key, assetUrl(petStripPath(species)));
 		const done = (): void => {
 			this.scene.load.off(Phaser.Loader.Events.COMPLETE, done);
 			if (this.species === species && !this.sprite) this.createSprite(species);
@@ -164,9 +163,15 @@ export class PetCompanion {
 		const hasArt = this.scene.textures.exists(key);
 		this.follow = initialPetFollow(this.opts.playerPos());
 		const { x, y } = this.follow.pos;
+		if (hasArt) sliceStrip(this.scene.textures.get(key), PET_FRAME_COUNT);
 		this.sprite = hasArt
-			? this.scene.add.sprite(x, y, key, 0).setScale(PET_SCALE)
+			? this.scene.add.sprite(x, y, key, 0)
 			: this.scene.add.sprite(x, y, FX_SPARK_KEY).setScale(0.6);
+		if (hasArt) {
+			this.sprite.setScale(
+				scaleForSource(this.sprite.frame.height, PET_FRAME_SIZE, PET_SCALE),
+			);
+		}
 		if (!hasArt) return;
 		if (this.scene.textures.exists(FX_SPARK_KEY)) {
 			this.glow = createLightPool(

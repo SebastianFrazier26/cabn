@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleWorld, holdKey, scaled, walkToward } from "./helpers";
 
 async function state(page: Page) {
 	return page.evaluate(() => {
@@ -93,4 +93,22 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	expect((await state(page)).map).toBeNull();
 	expect((await state(page)).visited).toEqual([]);
 	expect(errors).toEqual([]);
+});
+
+// @core: the minimap's width lives in PIXEL_THEME_CSS, which only a browser
+// applies; no unit test sees it.
+test("minimap: 200px on desktop, about a third of a phone's width", {
+	tag: "@core",
+}, async ({ page }) => {
+	await enterSampleWorld(page, { viewport: { width: 1280, height: 800 } });
+	const minimap = page.getByTestId("world-minimap");
+	await expect(minimap).toBeVisible();
+	expect(await minimap.evaluate((el) => getComputedStyle(el).width)).toBe(
+		"200px",
+	);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect
+		.poll(async () => (await minimap.boundingBox())?.width ?? 0)
+		.toBeLessThanOrEqual(390 / 3 + 1);
+	expect((await minimap.boundingBox())?.width ?? 0).toBeGreaterThan(390 * 0.25);
 });

@@ -257,6 +257,11 @@ const PIXEL_THEME_CSS = `
 	.cabn-hotbar-slot.labeled .cabn-key { font-size: 9px; left: 3px; top: 2px; }
 	.cabn-slot-label { font-size: 10px; margin-top: 2px; }
 }
+/* The minimap's share of the game's own width (not the viewport's, for the
+   same embed reason as the hotbar): its outer box is at most a third of the
+   game, where 200px was about half a phone. 36px is .cabn-panel's border and
+   padding, so the 200px desktop size holds wherever the game is >= 716px. */
+.cabn-minimap { width: min(200px, calc(100% / 3 - 36px)); }
 /* Above the file table, spyglass and minimap that share this corner: it is
    transient and pointer-events: none, so covering them briefly beats moving
    it (hosted layouts differ per mode) or hiding it where it helps most. */
