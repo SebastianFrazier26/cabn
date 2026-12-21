@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 — Live embeds refuse when they cannot confirm they are allowed
+
+- **The embed gate fails closed.** The owner's ruling (2026-12-20) on the open 2026-10-22 question was "refuse when
+  unsure". The policy it asked about is already in place since 0.2.0 (#18): an injected config owns
+  the embed allowlist, and with an injected config that names none, nothing embeds. One runtime
+  check still let an embed through when unsure: `shouldMountEmbed` refuses to frame the host page's
+  own origin, but when the page origin was unknown (no `window`, an empty origin, an unparseable
+  url) it treated the frame as cross-origin and allowed it. It now treats "unknown" as "might be the
+  same origin" and shows the link card instead. An opaque `null` origin (sandboxed or `file://`
+  host) is still allowed, because no real site can share it. No change for a normal page in a
+  browser. Tests: `tests/embedGuard.test.ts`.
+
 ## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
 
 - **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile
