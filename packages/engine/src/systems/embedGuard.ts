@@ -19,7 +19,7 @@ export function shouldMountEmbed(
 	return (
 		active &&
 		isAllowedEmbedOrigin(url, allowedEmbedOrigins) &&
-		!isPageOrigin(url, pageOrigin)
+		!mayBePageOrigin(url, pageOrigin)
 	);
 }
 
@@ -32,13 +32,20 @@ function currentPageOrigin(): string | undefined {
  * framed page is another origin; framing the page's own origin lets it
  * script its way out (reach `parent`, drop the sandbox attribute). An
  * allowlist naming the host's own origin must not make that possible.
+ *
+ * Fail-closed (owner ruling 2026-12-20, "refuse when unsure"): with no page
+ * origin to compare against, or a url that won't parse, there is no way to
+ * confirm the frame is cross-origin, so it counts as same-origin and the
+ * embed is refused. An opaque page origin ("null": a sandboxed or file://
+ * host) is the one known answer: no real origin can equal it.
  */
-function isPageOrigin(url: string, pageOrigin: string | undefined): boolean {
-	if (!pageOrigin || pageOrigin === "null") return false;
+function mayBePageOrigin(url: string, pageOrigin: string | undefined): boolean {
+	if (pageOrigin === undefined || pageOrigin === "") return true;
+	if (pageOrigin === "null") return false;
 	try {
 		return new URL(url).origin === pageOrigin;
 	} catch {
-		return false;
+		return true;
 	}
 }
 

@@ -106,10 +106,13 @@ describe("bracketBalance stays near-linear when every character is an issue", ()
 // per line, no two overlapping) was ~1.6s at 2MB and climbing; the real
 // 512KB cap only masked it (~0.1s there). Fixed (sorted-array binary search,
 // one merge per pattern instead of one check per match), both stay linear.
+// Joined at runtime, as in leakedSecret.test.ts, so cabn's own world has no magpie here.
+const AWS_LINE = `const key = "${["AK", "IA", "ABCDEFGHIJKLMNOP"].join("")}";\n`;
+
 describe("leakedSecret's overlap bookkeeping stays near-linear with many non-overlapping hits", () => {
 	test("many distinct AWS-shaped keys, one per line, at the file cap", () => {
 		const results = expectLinear(
-			(n) => fill('const key = "AKIAABCDEFGHIJKLMNOP";\n', n),
+			(n) => fill(AWS_LINE, n),
 			(content) => runOn(leakedSecret, "src/a.ts", content),
 		);
 		expect(results.length).toBeGreaterThan(0);
@@ -118,7 +121,7 @@ describe("leakedSecret's overlap bookkeeping stays near-linear with many non-ove
 
 	test("stays linear well past the file cap (regression guard for the O(hits²) shape)", () => {
 		const results = expectLinear(
-			(n) => fill('const key = "AKIAABCDEFGHIJKLMNOP";\n', n),
+			(n) => fill(AWS_LINE, n),
 			(content) => runOn(leakedSecret, "src/a.ts", content),
 			FILE_CAP * 4,
 		);
