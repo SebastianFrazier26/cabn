@@ -155,6 +155,18 @@ describe("fileCaretAction", () => {
 		).toEqual({ kind: "tool", toolId: "wand" });
 	});
 
+	it("Alt+P asks for the markdown preview, on any layout that doesn't type ASCII there", () => {
+		expect(fileCaretAction(key("p", { altKey: true }), false)).toEqual({
+			kind: "preview",
+		});
+		expect(
+			fileCaretAction(key("π", { altKey: true, code: "KeyP" }), true),
+		).toEqual({ kind: "preview" });
+		expect(
+			fileCaretAction(key("*", { altKey: true, code: "KeyP" }), true),
+		).toEqual({ kind: "insert", text: "*" });
+	});
+
 	it("types the layout's ASCII symbol instead of a tool (German macOS Option+L is @)", () => {
 		expect(
 			fileCaretAction(key("@", { altKey: true, code: "KeyL" }), true),

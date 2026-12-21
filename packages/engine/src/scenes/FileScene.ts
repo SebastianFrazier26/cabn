@@ -1198,6 +1198,10 @@ export class FileScene extends Phaser.Scene {
 					bus: this.bus,
 				});
 				return;
+			case "preview":
+				if (this.file.kind === "markdown")
+					this.store.getState().setMarkdownPreview(true);
+				return;
 			case "pasteSlot": {
 				const slot = this.store.getState().bagSlots[action.index];
 				if (slot) this.insertText(slot.text, "input.paste");

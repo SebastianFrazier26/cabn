@@ -28,6 +28,8 @@ export type FileCaretAction =
 	| { kind: "interact" }
 	| { kind: "tool"; toolId: FileCaretToolId }
 	| { kind: "pasteSlot"; index: number }
+	/** Alt+P: a markdown file's rendered preview. */
+	| { kind: "preview" }
 	/** Not ours: left to the browser (Cmd/Ctrl+C/X/V arrive as clipboard events, IME/dead keys as composition) or to another listener (the hotbar's Cmd/Ctrl+F). */
 	| { kind: "passthrough" };
 
@@ -134,6 +136,8 @@ export function fileCaretAction(
 	if (e.altKey && !e.ctrlKey && !e.metaKey) {
 		const slot = ALT_SLOT_CODES.indexOf(e.code);
 		if (slot !== -1) return { kind: "pasteSlot", index: slot };
+		if (e.code === "KeyP" && !isAsciiNonLetter(e.key))
+			return { kind: "preview" };
 		const tool = ALT_TOOL_CODES[e.code];
 		if (tool && !isAsciiNonLetter(e.key)) return { kind: "tool", toolId: tool };
 		if (isSingleChar(e.key)) return { kind: "insert", text: e.key };

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-21 — Markdown files get a rendered preview
+
+- **Preview / Source toggle in the file view.** A markdown file opens on its page as before (the
+  line-by-line enchanted view); the new Preview button, or Alt/Option+P, shows it fully rendered:
+  headings, paragraphs, emphasis, strikethrough, nested and task lists, quotes, GFM tables, fenced
+  and indented code, rules, reference links. Esc or the Source button goes back to the page; the
+  preview renders the current buffer, unsaved edits included. Wren's Tools page has the new key.
+- **Safe for files from any repository.** The markdown is parsed with `@lezer/markdown` (CommonMark
+  + GFM; the parser the spellbook already used through `@codemirror/lang-markdown`) into a plain
+  data tree (`systems/markdownRender.ts`), which React renders as elements. There is no HTML string
+  and no `dangerouslySetInnerHTML`, so raw HTML (`<script>`, `<img onerror>`, ...) shows as inert
+  text. Only absolute http(s) links get an `href` (the existing `safeHref`); they open in a new tab
+  with `rel="noopener noreferrer"` and no referrer. `javascript:`, `data:`, relative and `//host`
+  links render as plain text. Images are not loaded; the preview shows `[image: alt]`. Output is
+  capped at 2,000 blocks and nesting at 12 levels. `@lezer/markdown` and `@lezer/common` become
+  direct, pinned dependencies of `@cabn/engine` (both were already installed); no new package.
+  Tests: `tests/markdownRender.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts`.
+
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
 - **New package `@cabn/blog` 0.1.0.** A blog for React sites, separate from the game: it imports nothing from `@cabn/engine`, and a blog page downloads none of it.

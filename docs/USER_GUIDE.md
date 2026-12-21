@@ -301,6 +301,7 @@ Everything Wren says, word for word. On macOS she names `Cmd` and `Option` where
 - Bag (Alt/Option+B): copies the caret's selection, or its whole line, into your bag. Shift+arrows or dragging selects text.
 - Quill (Alt/Option+Q) opens the spellbook on the page's caret and edits. Wand (Alt/Option+R) runs the current buffer as a gentle, simulated trace.
 - Inside a text file, use Alt/Option+L for the spyglass and Alt/Option+F for the orb. Alt/Option+Enter faces a nearby monster; plain Enter inserts a newline.
+- In a markdown file, Alt/Option+P or the Preview button shows it rendered, with links you can open. Esc goes back to the page.
 - On the world owner's own local page, O opens the owner's toolkit: place a sign, commit, switch or create a branch, and whatever else that page offers. Arrows or numbers pick, Enter uses, Esc closes. Visitors never have it.
 - The toolkit's Sudo opens the shadow realm: the world turns to a crimson nether, always in daylight, and only its hidden dotfiles show. Pick Sudo again to come back. Only the owner can go there.
 - Click Pet in the top-left corner to summon a pet with your own AI key, or a local Ollama. It answers questions about this world's files and can propose edits you review. Your key stays in this browser.
