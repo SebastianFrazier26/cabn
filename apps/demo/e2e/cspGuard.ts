@@ -17,12 +17,19 @@ declare global {
 }
 
 // Specs that read pixels or device-pixel geometry stay at full resolution.
+// encounter-popup, file-view-bugs and ground-stream joined 2026-12-21: the
+// first full local run with CABN_E2E_LOWRES=2 failed exactly those (clicks
+// on a monster or glyph land off target, the stream check reads pixels) and
+// they pass at full resolution.
 const FULL_RES_SPECS = [
 	"caret-geometry",
 	"render-sanity",
 	"art-polish",
 	"a11y",
 	"file-caret",
+	"encounter-popup",
+	"file-view-bugs",
+	"ground-stream",
 ];
 
 export const test = base.extend<{
