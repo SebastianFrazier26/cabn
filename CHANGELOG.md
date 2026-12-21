@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-21 — Example keys in docs and tests no longer spawn magpies in cabn's own world
+
+- **`cabn-allow-secret` marker.** A line that carries `cabn-allow-secret` outside the matched value
+  (as a code comment, or `<!-- cabn-allow-secret -->` in markdown) no longer spawns a magpie
+  (`ALLOW_SECRET_MARKER` in `annotate/leakedSecret.ts`). Only that line, only the magpie: the pets'
+  redaction and the git-history filter (`findLeakedSecretSpans`) still treat the value as a secret.
+  Markdown and other prose are still scanned, and no key pattern was loosened. Rejected: skipping
+  markdown files (real keys get pasted into READMEs and notes vaults) and requiring each provider's
+  full key shape (misses older formats; a 13-character database password is realistic).
+- **cabn's own world had seven magpies, not all in the changelog.** One was this changelog quoting
+  the demo's planted fake key (now marked). Three were literal fake keys in converter tests
+  (`redos.test.ts`, `quadratics.test.ts`), which now join their strings at runtime like
+  `leakedSecret.test.ts` already did. The other three are deliberate and stay: the demo
+  project's two planted secrets in `apps/demo/sample-project/src/plantNamer.ts` (the demo's
+  magpies) and the `taxonomy-world` test fixture, whose test expects its magpie.
+
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
 - **New package `@cabn/blog` 0.1.0.** A blog for React sites, separate from the game: it imports nothing from `@cabn/engine`, and a blog page downloads none of it.
@@ -1131,7 +1147,7 @@ Supersedes the same-day "Git multiverse" entry's representation, universe prebui
   - **Rules anchor on content, not position**: the imp, magpie, unreachable-code and debug rules hash the whitespace-normalized text of the offending line. Adding a line above a monster no longer counts as fixing it, which the older loc-based rules still allow.
   - **Bounded work**: the tree-based annotators skip files over 200k characters. All three share one Lezer parse per file through a one-slot cache. The generic secret regex skips lines over 2000 characters. Every class has a per-file cap.
   - **Engine**: `BootScene` fetches `monsters.json` next to `media.json` (any failure means no extra monsters) and merges it into the manifest once, so no scene or HUD code changed. `systems/battle.ts` re-checks the new classes on save, using the limit stored in a CodeSmell rule and the line check for external findings. The spellbook's live error list picks the new annotators up automatically. `monsterDisplay.ts` has display names for the new species.
-  - **Demo**: `sample-project` gains `lib/forecast.py` (an imp), `src/plantNamer.ts` (two magpies, an unused import, unreachable code, a debug log), `src/compost.ts` (deep nesting and a duplicated block) and an unused import in `lib/models.py`. `apps/demo/sample-findings.eslint.json`, fed in by `build-world.mjs`, adds two shades. The planted Anthropic key is `sk-ant-demo-cabnFakeKeyForTheMagpie42`. It matches cabn's own `sk-ant-` pattern but not Anthropic's real format (`sk-ant-api03-` plus a fixed-length body), which GitHub's secret scanning and push protection look for. The generic webhook secret matches only cabn's entropy check, not any provider pattern. Test files build every secret-shaped string at runtime by joining parts, so no scanner ever sees one in the source.
+  - **Demo**: `sample-project` gains `lib/forecast.py` (an imp), `src/plantNamer.ts` (two magpies, an unused import, unreachable code, a debug log), `src/compost.ts` (deep nesting and a duplicated block) and an unused import in `lib/models.py`. `apps/demo/sample-findings.eslint.json`, fed in by `build-world.mjs`, adds two shades. The planted Anthropic key is `sk-ant-demo-cabnFakeKeyForTheMagpie42`. It matches cabn's own `sk-ant-` pattern but not Anthropic's real format (`sk-ant-api03-` plus a fixed-length body), which GitHub's secret scanning and push protection look for. The generic webhook secret matches only cabn's entropy check, not any provider pattern. Test files build every secret-shaped string at runtime by joining parts, so no scanner ever sees one in the source. <!-- cabn-allow-secret: the demo's planted fake key -->
   - **Tests**: converter +108 (per-annotator true positives and false-positive guards including each known grammar gap, the self-corpus check, the adapters and path resolution, a `taxonomy-world` fixture end to end checking the `world.json`/`monsters.json` split, the merge, determinism and cabn.json limits), world-schema +4, engine +6 (re-check per class, display names), cli +2 (`--findings` tally and boundary errors) plus `monsters.json` in the bundle listing and `cabn serve`.
 
 - Portal-type arches. The user asked for "the portal frame [to] change for readmes vs. python vs. C# vs. ruby vs. images vs. websites etc." Every world arch now carries a light, readable nod to its file's type. The silhouette, the 128x176 opening in the 256px frame (`PORTAL_OPENING_FRAME_PX`) and the frame geometry are identical for every type, so in-arch previews, live web pages, click targets and orbiting monsters behave exactly as before.

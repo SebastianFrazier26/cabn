@@ -3,6 +3,17 @@ import { isTestFile, lineAnchor, uniquifyRules } from "./syntaxTree.js";
 import type { Annotator, ErrorAnnotation } from "./types.js";
 
 const MAX_SECRETS_PER_FILE = 5;
+
+/**
+ * Written on the same line as a deliberate example key (a changelog quoting
+ * a demo's fake key), it stops that line spawning a magpie. It does not
+ * change `findLeakedSecretSpans`, so the value is still redacted before a pet
+ * sees the file and still keeps the file version out of git history.
+ * Rejected instead: skipping markdown (real keys get pasted into READMEs and
+ * notes) and requiring each provider's full key shape (misses older formats,
+ * and a 13-character database password is realistic).
+ */
+export const ALLOW_SECRET_MARKER = "cabn-allow-secret";
 // The generic "secret-ish name = high-entropy string" pattern is the one
 // regex here with a lazy prefix; bounding the line length keeps a minified
 // bundle line from making it quadratic.
@@ -323,7 +334,8 @@ export interface LeakedSecretSpan {
  * to redact rather than just detect needs this to line up exactly with
  * which files spawn a magpie in the first place. Unlike the annotator, this
  * isn't capped at `MAX_SECRETS_PER_FILE`: a 6th secret still has to be
- * redacted even though it wouldn't get its own monster.
+ * redacted even though it wouldn't get its own monster. Nor does it honour
+ * `ALLOW_SECRET_MARKER`: a marked example is still redacted.
  */
 export function findLeakedSecretSpans(
 	content: string,
@@ -340,6 +352,17 @@ export function findLeakedSecretSpans(
 	return hits.map(({ start, end, kind }) => ({ start, end, kind }));
 }
 
+/** The marker counts only outside the matched value, so a key cannot carry its own exemption. */
+function lineAllowsSecret(content: string, hit: Hit): boolean {
+	const lineStart = content.lastIndexOf("\n", hit.start - 1) + 1;
+	const newline = content.indexOf("\n", hit.start);
+	const lineEnd = newline === -1 ? content.length : newline;
+	const rest =
+		content.slice(lineStart, hit.start) +
+		content.slice(Math.min(hit.end, lineEnd), lineEnd);
+	return rest.includes(ALLOW_SECRET_MARKER);
+}
+
 /**
  * LeakedSecret/magpie: hard-coded credentials. Two tiers of evidence:
  *  - well-known provider prefixes (AWS, GitHub, Anthropic, OpenAI, Slack,
@@ -351,7 +374,8 @@ export function findLeakedSecretSpans(
  * Every candidate value then has to survive a placeholder filter (your-,
  * example, changeme, xxxx, ***, template syntax, very few distinct
  * characters, low entropy), which is what keeps `.env.example`-style dummy
- * values and docs from spawning magpies.
+ * values and docs from spawning magpies. A line carrying
+ * `ALLOW_SECRET_MARKER` spawns none either.
  *
  * The secret never reaches the bundle through this annotator: the message
  * shows only the provider's public prefix and the length, and the rule
@@ -373,6 +397,7 @@ export const leakedSecret: Annotator = (ctx) => {
 
 	hits.sort((a, b) => a.start - b.start);
 	const results: ErrorAnnotation[] = hits
+		.filter((hit) => !lineAllowsSecret(content, hit))
 		.slice(0, MAX_SECRETS_PER_FILE)
 		.map((hit) => ({
 			code: "LeakedSecret",

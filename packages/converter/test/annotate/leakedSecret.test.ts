@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { leakedSecret } from "../../src/annotate/leakedSecret.js";
+import {
+	ALLOW_SECRET_MARKER,
+	findLeakedSecretSpans,
+	leakedSecret,
+} from "../../src/annotate/leakedSecret.js";
 import { runOn } from "./helpers.js";
 
 // Every secret-shaped literal in this file is assembled at runtime, so the
@@ -155,5 +159,49 @@ describe("leakedSecret (magpie)", () => {
 			expect.stringMatching(/^secret:aws-access-key:[0-9a-f]{8}$/),
 			expect.stringMatching(/^secret:aws-access-key:[0-9a-f]{8}#2$/),
 		]);
+	});
+});
+
+describe("the cabn-allow-secret marker", () => {
+	const doc = `The planted key is \`${ANTHROPIC}\` (fake).`;
+
+	test("a documentation example is flagged without it: markdown is not skipped", () => {
+		expect(run("CHANGELOG.md", `${doc}\n`)).toHaveLength(1);
+		expect(run("notes/keys.md", `${j("aws = ", AWS)}\n`)).toHaveLength(1);
+	});
+
+	test("on the same line, it stops the magpie in markdown and in code", () => {
+		expect(
+			run("CHANGELOG.md", `${doc} <!-- ${ALLOW_SECRET_MARKER} -->\n`),
+		).toEqual([]);
+		expect(
+			run(
+				"src/demo.ts",
+				`const k = "${ANTHROPIC}"; // ${ALLOW_SECRET_MARKER}\n`,
+			),
+		).toEqual([]);
+	});
+
+	test("it covers only its own line", () => {
+		const content = `// ${ALLOW_SECRET_MARKER}\nconst k = "${ANTHROPIC}";\nconst t = "${GITHUB}"; // ${ALLOW_SECRET_MARKER}\n`;
+		const results = run("src/config.ts", content);
+		expect(results).toHaveLength(1);
+		expect(results[0]?.loc.line).toBe(1); // 0-based: the unmarked second line
+	});
+
+	test("a key cannot exempt itself by containing the marker", () => {
+		const key = j("sk-", "ant-", ALLOW_SECRET_MARKER, "-Q7ZP4M2KX9TRB3LWq8");
+		expect(run("src/config.ts", `const k = "${key}";\n`)).toHaveLength(1);
+	});
+
+	test("realistic keys in source and config are still flagged", () => {
+		expect(run("src/config.py", `aws_key = "${AWS}"\n`)).toHaveLength(1);
+		expect(run("config/app.yaml", `slack: ${SLACK}\n`)).toHaveLength(1);
+		expect(run("src/db.ts", `const url = "${DB_URL}";\n`)).toHaveLength(1);
+	});
+
+	test("a marked example is still redacted and still kept out of history", () => {
+		const content = `${doc} <!-- ${ALLOW_SECRET_MARKER} -->\n`;
+		expect(findLeakedSecretSpans(content, "CHANGELOG.md")).toHaveLength(1);
 	});
 });
