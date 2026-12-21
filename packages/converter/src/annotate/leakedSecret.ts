@@ -1,8 +1,25 @@
+import { shortHash } from "../hash.js";
 import { locAt } from "./loc.js";
-import { isTestFile, lineAnchor, uniquifyRules } from "./syntaxTree.js";
+import {
+	isTestFile,
+	lineAnchor,
+	lineTextAt,
+	uniquifyRules,
+} from "./syntaxTree.js";
 import type { Annotator, ErrorAnnotation } from "./types.js";
 
 const MAX_SECRETS_PER_FILE = 5;
+
+/**
+ * Written on the same line as a deliberate example key (a changelog quoting
+ * a demo's fake key), it stops that line spawning a magpie. It does not
+ * change `findLeakedSecretSpans`, so the value is still redacted before a pet
+ * sees the file and still keeps the file version out of git history.
+ * Rejected instead: skipping markdown (real keys get pasted into READMEs and
+ * notes) and requiring each provider's full key shape (misses older formats,
+ * and a 13-character database password is realistic).
+ */
+export const ALLOW_SECRET_MARKER = "cabn-allow-secret";
 // The generic "secret-ish name = high-entropy string" pattern is the one
 // regex here with a lazy prefix; bounding the line length keeps a minified
 // bundle line from making it quadratic.
@@ -323,7 +340,8 @@ export interface LeakedSecretSpan {
  * to redact rather than just detect needs this to line up exactly with
  * which files spawn a magpie in the first place. Unlike the annotator, this
  * isn't capped at `MAX_SECRETS_PER_FILE`: a 6th secret still has to be
- * redacted even though it wouldn't get its own monster.
+ * redacted even though it wouldn't get its own monster. Nor does it honour
+ * `ALLOW_SECRET_MARKER`: a marked example is still redacted.
  */
 export function findLeakedSecretSpans(
 	content: string,
@@ -341,6 +359,22 @@ export function findLeakedSecretSpans(
 }
 
 /**
+ * The marker counts only outside the matched value, so a key cannot carry its
+ * own exemption, and only on a line of ordinary length: on a minified line a
+ * marker 20 KB away says nothing about the key.
+ */
+function lineAllowsSecret(content: string, hit: Hit): boolean {
+	const lineStart = content.lastIndexOf("\n", hit.start - 1) + 1;
+	const newline = content.indexOf("\n", hit.start);
+	const lineEnd = newline === -1 ? content.length : newline;
+	if (lineEnd - lineStart > MAX_GENERIC_LINE_CHARS) return false;
+	const rest =
+		content.slice(lineStart, hit.start) +
+		content.slice(Math.min(hit.end, lineEnd), lineEnd);
+	return rest.includes(ALLOW_SECRET_MARKER);
+}
+
+/**
  * LeakedSecret/magpie: hard-coded credentials. Two tiers of evidence:
  *  - well-known provider prefixes (AWS, GitHub, Anthropic, OpenAI, Slack,
  *    Stripe, Google), PEM private-key blocks, and database/queue connection
@@ -351,7 +385,8 @@ export function findLeakedSecretSpans(
  * Every candidate value then has to survive a placeholder filter (your-,
  * example, changeme, xxxx, ***, template syntax, very few distinct
  * characters, low entropy), which is what keeps `.env.example`-style dummy
- * values and docs from spawning magpies.
+ * values and docs from spawning magpies. A line carrying
+ * `ALLOW_SECRET_MARKER` spawns none either.
  *
  * The secret never reaches the bundle through this annotator: the message
  * shows only the provider's public prefix and the length, and the rule
@@ -359,7 +394,32 @@ export function findLeakedSecretSpans(
  * chunk like every other readable file; secret-pattern files such as `.env`
  * and `*.pem` are never read in the first place — see walk.ts.)
  */
-export const leakedSecret: Annotator = (ctx) => {
+export const leakedSecret: Annotator = (ctx) => annotateSecrets(ctx, true);
+
+/**
+ * The spellbook's "is this magpie defeated?" re-check (engine battle.ts):
+ * writing the marker next to a key must not count as removing it.
+ */
+export const leakedSecretIgnoringAllowMarker: Annotator = (ctx) =>
+	annotateSecrets(ctx, false);
+
+// A trailing comment holding the marker, in any of the usual comment syntaxes.
+const ALLOW_MARKER_COMMENT = new RegExp(
+	`\\s*(?:\\/\\/+|#+|--|\\/\\*+|<!--)?\\s*${ALLOW_SECRET_MARKER}\\b.*$`,
+);
+
+/** The rule anchor ignores a marker comment, so adding one leaves the rule, and so the monster, the same. */
+function secretAnchor(content: string, index: number): string {
+	const text = lineTextAt(content, index);
+	return text.includes(ALLOW_SECRET_MARKER)
+		? shortHash(text.replace(ALLOW_MARKER_COMMENT, ""), 8)
+		: lineAnchor(content, index);
+}
+
+function annotateSecrets(
+	ctx: Parameters<Annotator>[0],
+	honourAllowMarker: boolean,
+): ErrorAnnotation[] {
 	const { file, content } = ctx;
 	if (content === undefined) return [];
 
@@ -373,14 +433,15 @@ export const leakedSecret: Annotator = (ctx) => {
 
 	hits.sort((a, b) => a.start - b.start);
 	const results: ErrorAnnotation[] = hits
+		.filter((hit) => !(honourAllowMarker && lineAllowsSecret(content, hit)))
 		.slice(0, MAX_SECRETS_PER_FILE)
 		.map((hit) => ({
 			code: "LeakedSecret",
-			rule: `secret:${hit.kind}:${lineAnchor(content, hit.start)}`,
+			rule: `secret:${hit.kind}:${secretAnchor(content, hit.start)}`,
 			message: `Hard-coded ${hit.description}. Move it to an environment variable or secret store, and rotate it.`,
 			loc: locAt(content, hit.start),
 			species: "magpie",
 			tier: 3,
 		}));
 	return uniquifyRules(results);
-};
+}
