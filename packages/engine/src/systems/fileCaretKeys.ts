@@ -67,6 +67,7 @@ function isAsciiNonLetter(key: string): boolean {
 export function fileCaretAction(
 	e: CaretKeyEvent,
 	isMac: boolean,
+	{ markdown = false }: { markdown?: boolean } = {},
 ): FileCaretAction {
 	if (e.isComposing || e.key === "Process" || e.key === "Dead")
 		return { kind: "passthrough" };
@@ -136,7 +137,8 @@ export function fileCaretAction(
 	if (e.altKey && !e.ctrlKey && !e.metaKey) {
 		const slot = ALT_SLOT_CODES.indexOf(e.code);
 		if (slot !== -1) return { kind: "pasteSlot", index: slot };
-		if (e.code === "KeyP" && !isAsciiNonLetter(e.key))
+		// Only markdown has a preview; elsewhere Option+P must still type π.
+		if (markdown && e.code === "KeyP" && !isAsciiNonLetter(e.key))
 			return { kind: "preview" };
 		const tool = ALT_TOOL_CODES[e.code];
 		if (tool && !isAsciiNonLetter(e.key)) return { kind: "tool", toolId: tool };

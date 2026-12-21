@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	MD_RENDER_MAX_BLOCKS,
 	type MdBlock,
 	type MdInline,
 	renderMarkdown,
@@ -164,6 +165,44 @@ describe("renderMarkdown: untrusted input stays inert", () => {
 			"https://x.example/a.png",
 			null,
 		]);
+	});
+
+	test("list items count against the block cap", () => {
+		const r = renderMarkdown("- item\n".repeat(50_000));
+		expect(r.truncated).toBe(true);
+		const list = r.blocks[0];
+		if (list?.kind !== "list") throw new Error("expected a list");
+		expect(list.items.length).toBeLessThanOrEqual(MD_RENDER_MAX_BLOCKS + 1);
+	});
+
+	test("table rows count against the block cap", () => {
+		const r = renderMarkdown(
+			`| a | b |\n|---|---|\n${"| 1 | 2 |\n".repeat(50_000)}`,
+		);
+		expect(r.truncated).toBe(true);
+		const t = r.blocks[0];
+		if (t?.kind !== "table") throw new Error("expected a table");
+		expect(t.rows.length).toBeLessThanOrEqual(MD_RENDER_MAX_BLOCKS + 1);
+	});
+
+	test("a short list and table are not truncated", () => {
+		expect(renderMarkdown("- a\n- b\n\n| a |\n|---|\n| 1 |\n").truncated).toBe(
+			false,
+		);
+	});
+
+	test("a link carrying a user name or password renders as plain text", () => {
+		for (const url of [
+			"https://user:pw@x.example/",
+			"https://user@x.example/",
+		]) {
+			const [node] = inline(`[login](${url})`);
+			expect(node).toMatchObject({ kind: "link", href: null });
+		}
+		expect(inline("<https://user:pw@x.example/>")[0]).toMatchObject({
+			kind: "link",
+			href: null,
+		});
 	});
 
 	test("a huge document is truncated rather than rendered whole", () => {
