@@ -155,16 +155,28 @@ describe("fileCaretAction", () => {
 		).toEqual({ kind: "tool", toolId: "wand" });
 	});
 
-	it("Alt+P asks for the markdown preview, on any layout that doesn't type ASCII there", () => {
-		expect(fileCaretAction(key("p", { altKey: true }), false)).toEqual({
+	it("Alt+P asks for the markdown preview in a markdown file, on any layout that doesn't type ASCII there", () => {
+		const md = { markdown: true };
+		expect(fileCaretAction(key("p", { altKey: true }), false, md)).toEqual({
 			kind: "preview",
 		});
 		expect(
-			fileCaretAction(key("π", { altKey: true, code: "KeyP" }), true),
+			fileCaretAction(key("π", { altKey: true, code: "KeyP" }), true, md),
 		).toEqual({ kind: "preview" });
 		expect(
-			fileCaretAction(key("*", { altKey: true, code: "KeyP" }), true),
+			fileCaretAction(key("*", { altKey: true, code: "KeyP" }), true, md),
 		).toEqual({ kind: "insert", text: "*" });
+	});
+
+	it("outside markdown, Alt/Option+P is not taken: a Mac types π again", () => {
+		expect(
+			fileCaretAction(key("π", { altKey: true, code: "KeyP" }), true),
+		).toEqual({ kind: "insert", text: "π" });
+		expect(
+			fileCaretAction(key("π", { altKey: true, code: "KeyP" }), true, {
+				markdown: false,
+			}),
+		).toEqual({ kind: "insert", text: "π" });
 	});
 
 	it("types the layout's ASCII symbol instead of a tool (German macOS Option+L is @)", () => {

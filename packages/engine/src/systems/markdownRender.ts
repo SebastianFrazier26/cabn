@@ -132,9 +132,13 @@ function toBlock(node: SyntaxNode, ctx: Ctx, depth: number): MdBlock | null {
 		case "OrderedList": {
 			if (depth >= MAX_DEPTH)
 				return { kind: "html", text: source.slice(node.from, node.to) };
-			const items = children(node)
-				.filter((n) => n.name === "ListItem")
-				.map((item) => listItem(item, ctx, depth + 1));
+			const items: MdListItem[] = [];
+			for (const item of children(node)) {
+				if (item.name !== "ListItem") continue;
+				if (ctx.count > MD_RENDER_MAX_BLOCKS) break;
+				ctx.count++;
+				items.push(listItem(item, ctx, depth + 1));
+			}
 			const firstMark = node.firstChild?.getChild("ListMark");
 			const start = firstMark
 				? Number.parseInt(source.slice(firstMark.from, firstMark.to), 10)
@@ -180,6 +184,7 @@ function listItem(item: SyntaxNode, ctx: Ctx, depth: number): MdListItem {
 	let checked: boolean | undefined;
 	for (const child of children(item)) {
 		if (child.name === "ListMark") continue;
+		if (ctx.count > MD_RENDER_MAX_BLOCKS) break;
 		if (child.name === "Task") {
 			const marker = child.getChild("TaskMarker");
 			checked = marker
@@ -192,7 +197,10 @@ function listItem(item: SyntaxNode, ctx: Ctx, depth: number): MdListItem {
 			continue;
 		}
 		const block = toBlock(child, ctx, depth);
-		if (block) blocks.push(block);
+		if (block) {
+			ctx.count++;
+			blocks.push(block);
+		}
 	}
 	return checked === undefined ? { blocks } : { checked, blocks };
 }
@@ -220,11 +228,17 @@ function table(node: SyntaxNode, ctx: Ctx, depth: number): MdBlock {
 				})
 		: [];
 	const [head, ...body] = rows;
+	const kept: MdInline[][][] = [];
+	for (const row of body) {
+		if (ctx.count > MD_RENDER_MAX_BLOCKS) break;
+		ctx.count++;
+		kept.push(cells(row));
+	}
 	return {
 		kind: "table",
 		align,
 		head: head ? cells(head) : [],
-		rows: body.map(cells),
+		rows: kept,
 	};
 }
 
