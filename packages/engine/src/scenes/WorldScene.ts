@@ -100,6 +100,8 @@ import {
 } from "../render/playerController.js";
 import { PortalFx } from "../render/portalFx.js";
 import {
+	type CenteredBox,
+	dropOverlappingProps,
 	materializeProp,
 	type PlacedProp,
 	type PlannedProp,
@@ -317,6 +319,8 @@ const ARCH_OPENING_WIDTH_RATIO = 0.47;
 const ARCH_OPENING_HEIGHT_RATIO = 0.65;
 const ARCH_OPENING_Y_OFFSET_RATIO = 0.17;
 const PORTAL_ARCH_DISPLAY_SIZE = PORTAL_ARCH_FRAME_SIZE * WORLD_PORTAL_SCALE;
+/** The arch's visible stone is ~200 of each 256px frame's width (see PORTAL_RING_SIZES). */
+const ARCH_STONE_WIDTH_RATIO = 200 / 256;
 /** Keystone plaque centre (portal-variants.ts PLAQUE: grid rows 5-11 of 48, centred on the frame's middle row). */
 const ARCH_PLAQUE_Y_OFFSET_RATIO = (8.5 - 24) / 48;
 /** Portal-type trim overlay, between the arch (3) and its preview. */
@@ -1572,19 +1576,44 @@ export class WorldScene extends Phaser.Scene {
 		// cluster has streamed in (spawnSigns, the shadow-owner e2e) reads
 		// plannedProps instead of waiting on a sprite to exist.
 		const layerPathSegments = this.layerPathKeepoutSegments();
+		const footprints = propFootprints(this);
+		// Every clearing's arches and already-planned props, not just this
+		// clearing's own: neighbouring clearings overlap, and clusterExclusions
+		// only knows its own portals.
+		const archBoxes: CenteredBox[] = [...this.portalWorldPos.values()].map(
+			(pos) => ({
+				x: pos.x,
+				y: pos.y,
+				w: PORTAL_ARCH_DISPLAY_SIZE * ARCH_STONE_WIDTH_RATIO,
+				h: PORTAL_ARCH_DISPLAY_SIZE,
+			}),
+		);
+		const plannedBoxes: CenteredBox[] = [];
 		for (const cluster of this.manifest.clusters) {
 			const { x: radiusX, y: radiusY } = this.drawnGround(cluster);
 			const exclusions = this.clusterExclusions(cluster, spawn);
-			const planned = planProps({
-				clusterId: cluster.id,
-				centerX: cluster.pos.x,
-				centerY: cluster.pos.y,
-				radiusX,
-				radiusY,
-				exclusions,
-				count: PROPS_PER_CLUSTER,
-				minRadiusFrac: PROP_ANNULUS_INNER_FRAC,
-			}).filter((p) => !this.isOnLayerPath(p.x, p.y, layerPathSegments));
+			const reach = Math.max(radiusX, radiusY) + PORTAL_ARCH_DISPLAY_SIZE;
+			const near = (b: CenteredBox) =>
+				Math.abs(b.x - cluster.pos.x) <= reach &&
+				Math.abs(b.y - cluster.pos.y) <= reach;
+			const planned = dropOverlappingProps(
+				planProps({
+					clusterId: cluster.id,
+					centerX: cluster.pos.x,
+					centerY: cluster.pos.y,
+					radiusX,
+					radiusY,
+					exclusions,
+					count: PROPS_PER_CLUSTER,
+					minRadiusFrac: PROP_ANNULUS_INNER_FRAC,
+				}).filter((p) => !this.isOnLayerPath(p.x, p.y, layerPathSegments)),
+				footprints,
+				[...archBoxes.filter(near), ...plannedBoxes.filter(near)],
+			);
+			for (const p of planned) {
+				const fp = footprints[p.name];
+				plannedBoxes.push({ x: p.x, y: p.y, w: fp.w, h: fp.h });
+			}
 			this.plannedProps.set(cluster.id, planned);
 		}
 
