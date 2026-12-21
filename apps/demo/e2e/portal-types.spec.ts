@@ -87,7 +87,7 @@ test("portal-type overlay sheet loads and world arches render", async ({
 	const sheetStatuses: number[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	page.on("response", (res) => {
-		if (res.url().endsWith("/portal_arch_variants_soft.png"))
+		if (res.url().endsWith("/portal_arch_variants_soft.webp"))
 			sheetStatuses.push(res.status());
 	});
 

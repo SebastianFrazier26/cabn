@@ -841,7 +841,7 @@ test("owner: the toolkit's sudo entry raises the shadow realm, hidden files read
 	);
 	await expect(page.locator('[data-tool="find"] img')).toHaveAttribute(
 		"src",
-		"/assets/placeholders/ui_tool_find_soft.png",
+		"/assets/placeholders/ui_tool_find_soft.webp",
 	);
 	// Every icon image actually loaded (none fell back or broke).
 	expect(
