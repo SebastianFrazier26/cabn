@@ -18,6 +18,57 @@
   `leakedSecret.test.ts` already did. The other three are deliberate and stay: the demo
   project's two planted secrets in `apps/demo/sample-project/src/plantNamer.ts` (the demo's
   magpies) and the `taxonomy-world` test fixture, whose test expects its magpie.
+## 2026-12-21 — Live embeds refuse when they cannot confirm they are allowed
+
+- **The embed gate fails closed.** The owner's ruling (2026-12-20) on the open 2026-10-22 question was "refuse when
+  unsure". The policy it asked about is already in place since 0.2.0 (#18): an injected config owns
+  the embed allowlist, and with an injected config that names none, nothing embeds. One runtime
+  check still let an embed through when unsure: `shouldMountEmbed` refuses to frame the host page's
+  own origin, but when the page origin was unknown (no `window`, an empty origin, an unparseable
+  url) it treated the frame as cross-origin and allowed it. It now treats "unknown" as "might be the
+  same origin" and shows the link card instead. An opaque `null` origin (sandboxed or `file://`
+  host) is still allowed, because no real site can share it. No change for a normal page in a
+  browser. Tests: `tests/embedGuard.test.ts`.
+
+## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
+
+- **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile
+  (`tools/asset-pipeline/src/world-art/biome-tiles.ts`) drew its one-pixel shadow line on every
+  side, including the sides it shares with the next ground tile, because a pixel just past the
+  tile's own edge counted as "not grass". On the field that showed as rows of faint outlined
+  rectangles around every clearing. A pixel across a shared side now counts as grass. The meadow,
+  grove and glade sheets and the shadow realm's netherrack/obsidian sheets are regenerated; nothing
+  else in the art changed. Tests: `tools/asset-pipeline/tests/biome-tiles.test.ts`.
+- **Props no longer stack on each other or sit across an arch.** Prop placement kept props apart
+  by centre distance only (60px for every kind) and only kept clear of the clearing's own arches.
+  Tall props overlapped: two cottages 88px apart drew as one two-storey house, and a cottage could
+  sit half under a neighbouring clearing's arch (props draw below arches, so it looked wrong too).
+  `dropOverlappingProps` (`render/propPlacement.ts`) now drops any planned prop whose drawn box
+  overlaps a kept prop or any clearing's arch by more than 10% of the smaller box. Dropping, not
+  re-sampling, leaves every other prop where it was. Measured on local builds: overlapping prop
+  pairs SafeAscent 20 -> 0, SaViMAE 4 -> 0 (mlb-fan-sentiment had 7, cabn 17, not re-measured);
+  props per world drop about 13% (SafeAscent 295 -> 256, SaViMAE 64 -> 54).
+## 2026-12-17 — Audit clean again: `semver` 7.8.6
+
+- **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
+  (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
+  only a transitive dependency here: of development tools (`@changesets/cli`, `sharp` in the
+  asset pipeline) and of `fastify` in the private backend, which never parses untrusted version
+  ranges. The lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+## 2026-12-21 — Files open once their folder has loaded; hosts can skip the git history request
+
+- **A file opened before its folder's data arrived showed "binary or unreadable file".** Seen on
+  `experiments/baselines.py` in the loosy-goose world: entering an arch whose folder chunk had not
+  loaded yet (it was not the nearest folder's, or its fetch failed) read the missing text as a
+  binary file. `WorldScene` now waits for that chunk, joining a fetch already in flight, and retries
+  a failed one twice (after 400 and 800 ms) before falling back to the old message
+  (`systems/chunkWait.ts`). A wait over half a second shows the loading panel ("Opening <file>…").
+  The pet's "review in spellbook" path, which had its own wait, now uses the same one. Tests:
+  `tests/chunkWait.test.ts`, `apps/demo/e2e/file-open-chunk-wait.spec.ts` (fails on the old code).
+- **New `CabnGame` option `history`, default `true`.** `history={false}` (and
+  `createCabnGame(..., { history: false })`) never requests `git/meta.json`, so a site whose worlds
+  were built with `--no-history` stops getting a 404 per world entry. The demo accepts `?history=0`
+  for its test (`apps/demo/e2e/history-opt-out.spec.ts`).
 
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
