@@ -36,25 +36,29 @@ describe("shouldMountEmbed", () => {
 	});
 
 	test("never mounts while inactive, even with an allowlisted origin", () => {
-		expect(shouldMountEmbed("https://example.com/page", allowed, false)).toBe(
+		expect(
+			shouldMountEmbed("https://example.com/page", allowed, false, host),
+		).toBe(false);
+	});
+
+	test("refuses an origin not on the allowlist", () => {
+		expect(shouldMountEmbed("https://evil.example", allowed, true, host)).toBe(
 			false,
 		);
 	});
 
-	test("refuses an origin not on the allowlist", () => {
-		expect(shouldMountEmbed("https://evil.example", allowed, true)).toBe(false);
-	});
-
 	test("refuses a non-https url even if the host matches", () => {
-		expect(shouldMountEmbed("http://example.com", allowed, true)).toBe(false);
+		expect(shouldMountEmbed("http://example.com", allowed, true, host)).toBe(
+			false,
+		);
 	});
 
 	test("refuses a malformed url", () => {
-		expect(shouldMountEmbed("not a url", allowed, true)).toBe(false);
+		expect(shouldMountEmbed("not a url", allowed, true, host)).toBe(false);
 	});
 
 	test("refuses everything against an empty allowlist", () => {
-		expect(shouldMountEmbed("https://example.com", [], true)).toBe(false);
+		expect(shouldMountEmbed("https://example.com", [], true, host)).toBe(false);
 	});
 
 	test("refuses the page's own origin even when the allowlist names it", () => {
@@ -101,6 +105,8 @@ describe("PortalEmbed's fallback card", () => {
 		["https://evil.example/", "origin not allowlisted"],
 		["http://example.com/", "non-https"],
 	])("has no link for %s (%s)", (url) => {
+		// A known host origin, so only the allowlist can be what refuses.
+		vi.stubGlobal("window", { location: { origin: "https://cabn.example" } });
 		const html = render(url, ["https://example.com"]);
 		expect(html).toContain("cabn-panel");
 		expect(html).not.toContain("<iframe");
