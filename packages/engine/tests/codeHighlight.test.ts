@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { Text } from "@codemirror/state";
 import { describe, expect, test } from "vitest";
 import { PALETTE } from "../src/palette.js";
+import { loadLanguage } from "../src/react/editorLanguages.js";
 import {
 	CodeHighlighter,
 	changedRange,
@@ -114,6 +116,84 @@ describe("CodeHighlighter", () => {
 		expect(roleOf(h.lineRuns(d, 1), l, "return")).toBe("keyword");
 		expect(roleOf(h.lineRuns(d, 1), l, "'hi'")).toBe("string");
 		expect(roleOf(h.lineRuns(d, 1), l, "# note")).toBe("comment");
+	});
+
+	test.each([
+		{
+			language: "rust",
+			source: 'fn main() {\n    let n = 42; // count\n    println!("hi");\n}',
+			expect: [
+				[0, "fn", "keyword"],
+				[1, "let", "keyword"],
+				[1, "42", "number"],
+				[1, "// count", "comment"],
+				[2, '"hi"', "string"],
+			],
+		},
+		{
+			language: "go",
+			source:
+				'package main\n\nfunc f() int {\n\treturn 7 // seven\n}\nvar s = "x"',
+			expect: [
+				[0, "package", "keyword"],
+				[2, "func", "keyword"],
+				[3, "return", "keyword"],
+				[3, "7", "number"],
+				[3, "// seven", "comment"],
+				[5, '"x"', "string"],
+			],
+		},
+		{
+			language: "yaml",
+			source: "# settings\nname: cabn\nport: 8080\nquoted: 'yes'",
+			expect: [
+				[0, "# settings", "comment"],
+				[2, "8080", "number"],
+				[3, "'yes'", "string"],
+			],
+		},
+		{
+			language: "toml",
+			source: '# build\n[package]\nname = "cabn"\nworkers = 4\nfast = true',
+			expect: [
+				[0, "# build", "comment"],
+				[2, '"cabn"', "string"],
+				[3, "4", "number"],
+				[4, "true", "number"],
+			],
+		},
+		{
+			language: "shell",
+			source: 'if [ -f x ]; then\n  echo "hi" # greet\nfi',
+			expect: [
+				[0, "if", "keyword"],
+				[1, '"hi"', "string"],
+				[1, "# greet", "comment"],
+				[2, "fi", "keyword"],
+			],
+		},
+	] as const)(
+		"$language is coloured through its lazily loaded mode",
+		async ({ language, source, expect: expected }) => {
+			const lang = await loadLanguage(language);
+			if (!lang) throw new Error(`no language for ${language}`);
+			const d = doc(source);
+			const h = new CodeHighlighter(lang.parser);
+			h.update(d);
+			for (const [line, needle, role] of expected) {
+				const text = d.line(line + 1).text;
+				expect(roleOf(h.lineRuns(d, line), text, needle), needle).toBe(role);
+			}
+		},
+	);
+
+	test("the legacy modes are only ever imported dynamically", () => {
+		const src = readFileSync(
+			new URL("../src/react/editorLanguages.ts", import.meta.url),
+			"utf8",
+		);
+		expect(src).not.toMatch(/from\s+["']@codemirror\/legacy-modes/);
+		expect(src).toMatch(/import\("@codemirror\/legacy-modes\/mode\/rust"\)/);
 	});
 
 	test("an oversized file stays plain", () => {

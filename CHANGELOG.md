@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 — Rust, Go, YAML, TOML and shell are coloured too
+
+- **Five more languages in the file view and the spellbook.** Rust, Go, YAML, TOML and shell files
+  (`.rs`, `.go`, `.yaml`/`.yml`, `.toml`, `.sh`/`.bash`/`.zsh` and shebang scripts) now get the same
+  colour roles as TypeScript or Python, on the parchment page, in the spellbook and in arch previews.
+  They use `@codemirror/legacy-modes` (same maintainer as CodeMirror), pinned at 6.5.4: one package,
+  one 2-5 KB file per mode, each fetched only when a file of that language is opened. No new
+  transitive package (6.5.5 adds `@codemirror/streamparser` and needs `@codemirror/language` 6.13;
+  its mode files are byte-identical to 6.5.4's). The rejected alternative, `@codemirror/lang-rust`,
+  `lang-go` and `lang-yaml`, would add six packages and still leave TOML and shell uncoloured. The
+  4.5:1 contrast test on `PARCHMENT_SYNTAX` is unchanged: no new colours were added.
+
 ## 2026-12-21 — The file view colours code, and shows underscores again
 
 - **Syntax highlighting on the parchment page.** Opening a TypeScript, JavaScript, Python, JSON, CSS
@@ -10,7 +22,8 @@
   it). Parsing uses the Lezer parsers the spellbook already loads (lazily, per language); edits
   reparse only around the change. Each line draws one text object per colour, all on the same
   monospace grid, so caret and click columns are unchanged. Markdown keeps its enchanted rendering.
-  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook; files over
+  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook (superseded
+  for Rust, Go, YAML, TOML and shell by the entry above); files over
   400,000 characters also stay plain. `@lezer/common` (already installed through CodeMirror) is now a
   direct, pinned dependency of `@cabn/engine`; no new package was added.
 - **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
