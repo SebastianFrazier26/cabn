@@ -9,7 +9,7 @@
   - The guide's and pets' strips now load as plain images and are cut into frames from their real width, so the frame size no longer has to match one sprite set.
 - **The minimap takes at most a third of a narrow game.** It was 200px wide everywhere, about half a phone. It now keeps 200px wherever the game is at least ~716px wide and shrinks to a third of the game's own width below that (`.cabn-minimap`). "Map (M)" still opens the full map.
 - **The minimap redraws only its player dot, about 10 times a second.** The scenes now push the player's position to the store at most every 100 ms while walking (and always on the frame the player stops), and the minimap's paths, clearings and portals no longer rerender when it changes.
-- Measured locally against a static server, local Lighthouse 12 mobile settings, median of 5 runs: 7.0 MB -> 3.8 MB transferred, largest contentful paint and time to interactive 24.7 s -> 17.8 s; performance score (36), first contentful paint (15.0 s) and total blocking time (~0.28 s) did not move. Through shelf start-up on a DPR 3 phone viewport: image bytes 7.1 MB -> 1.9 MB, decoded image memory 72.3 MiB -> 21.4 MiB.
+- Measured locally against a static server, local Lighthouse 12 mobile settings, median of 5 runs: 7.0 MB -> 4.0 MB transferred, largest contentful paint and time to interactive 24.7 s -> 17.8 s; performance score (36), first contentful paint (15.0 s) and total blocking time (~0.28 s) did not move. Through shelf start-up on a DPR 3 phone viewport: image bytes 7.1 MB -> 1.9 MB, decoded image memory 72.3 MiB -> 21.4 MiB.
 
 ## 2026-12-21 — Lighter worlds on phones, and a monster count that reads as a game
 
