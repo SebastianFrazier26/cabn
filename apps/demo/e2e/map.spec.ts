@@ -95,9 +95,11 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	expect(errors).toEqual([]);
 });
 
-test("minimap: 200px on desktop, about a third of a phone's width", async ({
-	page,
-}) => {
+// @core: the minimap's width lives in PIXEL_THEME_CSS, which only a browser
+// applies; no unit test sees it.
+test("minimap: 200px on desktop, about a third of a phone's width", {
+	tag: "@core",
+}, async ({ page }) => {
 	await enterSampleWorld(page, { viewport: { width: 1280, height: 800 } });
 	const minimap = page.getByTestId("world-minimap");
 	await expect(minimap).toBeVisible();
