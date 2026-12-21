@@ -23,6 +23,8 @@ const MAX_BLOCKS = 200;
 export function safeHref(raw: string): string | null {
 	try {
 		const url = new URL(raw.trim());
+		// A user name or password in a link is a phishing shape (https://bank.example@evil.example) or a leaked credential.
+		if (url.username || url.password) return null;
 		return url.protocol === "https:" || url.protocol === "http:"
 			? url.href
 			: null;
