@@ -6,7 +6,10 @@
   (as a code comment, or `<!-- cabn-allow-secret -->` in markdown) no longer spawns a magpie
   (`ALLOW_SECRET_MARKER` in `annotate/leakedSecret.ts`). Only that line, only the magpie: the pets'
   redaction and the git-history filter (`findLeakedSecretSpans`) still treat the value as a secret.
-  Markdown and other prose are still scanned, and no key pattern was loosened. Rejected: skipping
+  Markdown and other prose are still scanned, and no key pattern was loosened. The marker only
+  counts on lines of up to 2,000 characters, so on a minified line it hides nothing. Writing it
+  next to a key in the spellbook does not defeat that key's magpie: the battle re-check ignores the
+  marker, and a marker comment does not change the line's rule. Rejected: skipping
   markdown files (real keys get pasted into READMEs and notes vaults) and requiring each provider's
   full key shape (misses older formats; a 13-character database password is realistic).
 - **cabn's own world had seven magpies, not all in the changelog.** One was this changelog quoting

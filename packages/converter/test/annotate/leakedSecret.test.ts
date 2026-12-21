@@ -3,6 +3,7 @@ import {
 	ALLOW_SECRET_MARKER,
 	findLeakedSecretSpans,
 	leakedSecret,
+	leakedSecretIgnoringAllowMarker,
 } from "../../src/annotate/leakedSecret.js";
 import { runOn } from "./helpers.js";
 
@@ -203,5 +204,30 @@ describe("the cabn-allow-secret marker", () => {
 	test("a marked example is still redacted and still kept out of history", () => {
 		const content = `${doc} <!-- ${ALLOW_SECRET_MARKER} -->\n`;
 		expect(findLeakedSecretSpans(content, "CHANGELOG.md")).toHaveLength(1);
+	});
+});
+
+describe("the cabn-allow-secret marker on long lines", () => {
+	test("a marker far along a long minified line does not hide a key on it", () => {
+		const line = `var k="${AWS}";${"x=1;".repeat(5_000)}/* ${ALLOW_SECRET_MARKER} */\n`;
+		expect(line.length).toBeGreaterThan(20_000);
+		expect(run("dist/app.min.js", line)).toHaveLength(1);
+	});
+
+	test("a marker on an ordinary-length line still works", () => {
+		const line = `var k="${AWS}"; // ${ALLOW_SECRET_MARKER}\n`;
+		expect(run("src/demo.js", line)).toEqual([]);
+	});
+
+	test("the battle variant ignores the marker, and the marker comment keeps the line's rule", () => {
+		const bare = `const k = "${ANTHROPIC}";\n`;
+		const marked = `const k = "${ANTHROPIC}"; // ${ALLOW_SECRET_MARKER}\n`;
+		const [original] = run("src/demo.ts", bare);
+		const recheck = runOn(
+			leakedSecretIgnoringAllowMarker,
+			"src/demo.ts",
+			marked,
+		);
+		expect(recheck.map((r) => r.rule)).toEqual([original?.rule]);
 	});
 });
