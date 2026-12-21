@@ -7,6 +7,8 @@
 // Every path below is written against this canonical base and rewritten at
 // the point of use by assetUrl(), so a host can serve the sprites elsewhere
 // (CabnGame's assetBaseUrl) without these import-time constants changing.
+import { ART_DOWNSCALE } from "./artDownscale.js";
+
 const ASSET_BASE = "/assets";
 export const DEFAULT_ASSET_BASE_URL = ASSET_BASE;
 
@@ -248,15 +250,17 @@ export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_sof
 
 // The guide NPC (tools/asset-pipeline's pixelmaps/guide-npc.ts): three idle
 // frames on the player's own 24x32 grid at soften's cellSize 16, so she's
-// drawn at the player's 0.125 scale and stands exactly as tall. The bubble is
-// the same density; the portrait is a React <img> in the dialogue box, not a
-// Phaser texture. Optional: without the strip WorldScene draws a tinted
-// player sprite in her place.
+// drawn at the player's scale and stands exactly as tall. The strip ships
+// shrunk by ART_DOWNSCALE.guideNpc, which divides the frame size and
+// multiplies the scale. The bubble is the same density but ships at source
+// size; the portrait is a React <img> in the dialogue box, not a Phaser
+// texture. Optional: without the strip WorldScene draws a tinted player
+// sprite in her place.
 export const GUIDE_NPC_KEY = "npc-guide";
 export const GUIDE_NPC_PATH = `${ASSET_BASE}/placeholders/npc_guide_strip_soft.webp`;
-export const GUIDE_NPC_FRAME_WIDTH = 384;
-export const GUIDE_NPC_FRAME_HEIGHT = 512;
-export const GUIDE_NPC_SCALE = 0.125;
+export const GUIDE_NPC_FRAME_WIDTH = 384 / ART_DOWNSCALE.guideNpc;
+export const GUIDE_NPC_FRAME_HEIGHT = 512 / ART_DOWNSCALE.guideNpc;
+export const GUIDE_NPC_SCALE = 0.125 * ART_DOWNSCALE.guideNpc;
 export const GUIDE_NPC_IDLE_ANIM = "npc-guide-idle";
 export const GUIDE_NPC_BUBBLE_KEY = "npc-guide-bubble";
 export const GUIDE_NPC_BUBBLE_PATH = `${ASSET_BASE}/placeholders/npc_guide_bubble_soft.webp`;
@@ -269,11 +273,11 @@ export const SIGNPOST_KEY = "seyn-signpost";
 export const SIGNPOST_PATH = `${ASSET_BASE}/placeholders/prop_seyn_sign_soft.webp`;
 
 // AI pets (tools/asset-pipeline's pixelmaps/pets.ts): four frames (idle,
-// blink, walk A, walk B) on a 16x16 grid at cellSize 16, drawn at the
-// player's 0.125 scale. Optional, like the guide: a missing strip draws a
-// tinted spark instead.
-export const PET_FRAME_SIZE = 256;
-export const PET_SCALE = 0.125;
+// blink, walk A, walk B) on a 16x16 grid at cellSize 16, drawn at 2 screen
+// px per cell like the player; shipped shrunk by ART_DOWNSCALE.pet.
+// Optional, like the guide: a missing strip draws a tinted spark instead.
+export const PET_FRAME_SIZE = 256 / ART_DOWNSCALE.pet;
+export const PET_SCALE = 0.125 * ART_DOWNSCALE.pet;
 export function petTextureKey(species: string): string {
 	return `pet-${species}`;
 }

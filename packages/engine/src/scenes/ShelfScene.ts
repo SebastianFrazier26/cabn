@@ -112,7 +112,7 @@ const CABIN_PATH_EXCLUSION_RADIUS = 26;
 const CASTLE_KEEP_DISTANCE = 260;
 /** How much of the per-world theme tint reaches the procedural cabin (systems/theme.ts's subtleTint). Higher than WorldScene's cabinet (0.35) because the cabin's tint is what tells worlds apart on the shelf, but still well short of full strength, which muddies the warm windows and ivy. */
 const SHELF_CABIN_TINT_STRENGTH = 0.5;
-/** A cabin sprite is ~116px across (procedural 832px art at SHELF_CABIN_SCALE; the photographic fallback is ~128px at CABIN_SCALE) — this keeps edge scenery a clear step back from it and its enter radius. */
+/** A cabin sprite is ~116px across (procedural art at SHELF_CABIN_SCALE; the photographic fallback is ~128px at CABIN_SCALE) — this keeps edge scenery a clear step back from it and its enter radius. */
 const CABIN_SCENERY_CLEARANCE = 110;
 const SHELF_PROPS_NEAR_TOWER = ["lamp-post", "bench", "flower-bed"] as const;
 

@@ -1,3 +1,5 @@
+import { ART_DOWNSCALE } from "../artDownscale.js";
+
 // Shared display scales for WorldScene and ShelfScene — kept in one place so
 // a cabin (or portal arch) reads at the same size on the shelf as it will
 // once you're standing next to the equivalent sprite inside a world.
@@ -20,8 +22,12 @@ export const WORLD_PORTAL_SCALE = PORTAL_SCALE * 2;
 // spawning at its exact center (M10b batch-2 review: "the bonfire is huge
 // and the player stands in it"). Targets 80px tall — a modest campfire
 // slightly smaller than a cabinet (96px), not a landmark.
-export const BONFIRE_RAW_SIZE_PX = 512;
-export const BONFIRE_SCALE = 0.156;
+// Both bonfire numbers follow ART_DOWNSCALE.bonfire (the shipped frames are
+// smaller than the 512 px source); the fallback arch frame ships at source
+// size, so it keeps the original scale.
+export const BONFIRE_RAW_SIZE_PX = 512 / ART_DOWNSCALE.bonfire;
+export const BONFIRE_SCALE = 0.156 * ART_DOWNSCALE.bonfire;
+export const BONFIRE_FALLBACK_SCALE = 0.156;
 
 // wizard_tower's pixel map is 48x80 (tools/asset-pipeline/src/pixelmaps/
 // wizard-tower.ts), rendered through soften()'s default cellSize (16) into a
@@ -34,9 +40,11 @@ export const BONFIRE_SCALE = 0.156;
 // playerController.ts) — a landmark reads as a landmark at roughly 2.5-3x
 // that, so this targets a 179px-tall tower (2.8x) instead of deriving from
 // an unrelated asset's scale constant.
-export const WIZARD_TOWER_RAW_WIDTH_PX = 768;
-export const WIZARD_TOWER_RAW_HEIGHT_PX = 1280;
-export const WIZARD_TOWER_SCALE = 0.14;
+// Raw size and scale here are of the shipped texture, shrunk by
+// ART_DOWNSCALE.landmark from the 768x1280 source.
+export const WIZARD_TOWER_RAW_WIDTH_PX = 768 / ART_DOWNSCALE.landmark;
+export const WIZARD_TOWER_RAW_HEIGHT_PX = 1280 / ART_DOWNSCALE.landmark;
+export const WIZARD_TOWER_SCALE = 0.14 * ART_DOWNSCALE.landmark;
 
 // The procedural shelf cabin (52x48 grid) is rendered at the tower's
 // cellSize 16 (tools/asset-pipeline's gen-world-art.ts LANDMARK_CELL_SIZE),

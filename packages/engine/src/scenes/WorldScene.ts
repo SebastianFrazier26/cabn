@@ -111,6 +111,7 @@ import {
 import { resolveRelativeUrl } from "../render/resolveUrl.js";
 import { Rift } from "../render/rift.js";
 import {
+	BONFIRE_FALLBACK_SCALE,
 	BONFIRE_RAW_SIZE_PX,
 	BONFIRE_SCALE,
 	CABINET_SCALE,
@@ -2070,7 +2071,7 @@ export class WorldScene extends Phaser.Scene {
 			return sprite;
 		}
 		const sprite = this.add.sprite(pos.x, pos.y, ASSET_KEYS.portalArchStrip, 0);
-		sprite.setScale(BONFIRE_SCALE).setTint(PALETTE.gold).setDepth(2);
+		sprite.setScale(BONFIRE_FALLBACK_SCALE).setTint(PALETTE.gold).setDepth(2);
 		return sprite;
 	}
 
@@ -2602,7 +2603,7 @@ export class WorldScene extends Phaser.Scene {
 	private bonfireDisplayWidth(): number {
 		return this.availability.bonfire
 			? BONFIRE_RAW_SIZE_PX * BONFIRE_SCALE
-			: PORTAL_ARCH_FRAME_SIZE * BONFIRE_SCALE;
+			: PORTAL_ARCH_FRAME_SIZE * BONFIRE_FALLBACK_SCALE;
 	}
 
 	/** Hit areas derive from the same size constants the arches/bonfire are drawn with, not from the sprites, so they follow any change to how a portal is drawn. Monsters and cabinets aren't interactable in the world (see drawMonsters) — clicking one just walks there, and clicking an orbiting monster over its arch hits the arch. */

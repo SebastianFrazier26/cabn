@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { ART_DOWNSCALE } from "../artDownscale.js";
 import { type Facing, facingFromVelocity } from "../systems/facing.js";
 
 /**
@@ -28,7 +29,9 @@ export interface MovementKeys {
 	d: Phaser.Input.Keyboard.Key;
 }
 
-const CHARACTER_SCALE = 0.125; // asset is @16x a 24x32 logical sprite -> display at 2x logical
+// The 24x32 art is soft-rendered at 16 px per cell and shipped shrunk by
+// ART_DOWNSCALE.character; shown at 2 screen px per cell.
+const CHARACTER_SCALE = 0.125 * ART_DOWNSCALE.character;
 export const DEFAULT_PLAYER_SPEED = 220;
 const PLAYER_DEPTH = 5;
 

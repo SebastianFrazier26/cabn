@@ -48,8 +48,8 @@ const BUBBLE_DEPTH = 5.62;
 const LANTERN_CELL_OFFSET = { x: 20.5 - 12, y: 20.5 - 16 };
 const CELL_PX = 2;
 const IDLE_FRAMES = [0, 1, 0, 1, 0, 2];
-/** 3 screen px per bubble cell (her own are 2) — at her density the "!" read as a speck. */
-const BUBBLE_SCALE = GUIDE_NPC_SCALE * 1.5;
+/** 3 screen px per bubble cell (her own are 2) — at her density the "!" read as a speck. The bubble ships at source size (16 px per cell), unlike her strip. */
+const BUBBLE_SCALE = 0.125 * 1.5;
 
 export function preloadGuideNpcAssets(load: Phaser.Loader.LoaderPlugin): void {
 	load.spritesheet(GUIDE_NPC_KEY, assetUrl(GUIDE_NPC_PATH), {
