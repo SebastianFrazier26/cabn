@@ -201,6 +201,7 @@ import {
 	layoutPortalRing,
 	type PortalRingSizes,
 } from "../systems/portalRing.js";
+import { createPositionThrottle } from "../systems/positionThrottle.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
 import {
@@ -578,6 +579,7 @@ export class WorldScene extends Phaser.Scene {
 		esc: Phaser.Input.Keyboard.Key;
 	};
 	private walker!: ClickWalker;
+	private readonly publishPlayerPos = createPositionThrottle();
 	private pointerInput!: PointerInputHandle;
 	/** A click-walk arrived at this interactable; handled in update() once portal approach state is current. */
 	private pendingArrival: { target: Interactable; waitedMs: number } | null =
@@ -2775,7 +2777,8 @@ export class WorldScene extends Phaser.Scene {
 		);
 		if (arrivedAt) this.pendingArrival = { target: arrivedAt, waitedMs: 0 };
 		else if (this.walker.walking) this.pendingArrival = null;
-		this.store.getState().setPlayerPos(pos);
+		if (this.publishPlayerPos(pos, this.time.now))
+			this.store.getState().setPlayerPos(pos);
 	}
 
 	/** Interacts with whatever a click-walk just arrived at — the same outcome Enter would have there. A portal whose chunk is still loading waits a moment rather than opening as "no preview". */

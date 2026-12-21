@@ -77,6 +77,7 @@ import {
 	newlyApproached,
 	type PortalPoint,
 } from "../systems/portalApproach.js";
+import { createPositionThrottle } from "../systems/positionThrottle.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
 import type { ScatterExclusion } from "../systems/scatter.js";
@@ -136,6 +137,7 @@ export class ShelfScene extends Phaser.Scene {
 	private shelfUrl = "";
 	private availability!: AssetAvailability;
 	private store!: StoreApi<CabnStore>;
+	private readonly publishPlayerPos = createPositionThrottle();
 	private bus!: CabnBus;
 
 	private cabins: CabinPlacement[] = [];
@@ -657,7 +659,7 @@ export class ShelfScene extends Phaser.Scene {
 		});
 	};
 
-	update(_time: number, delta: number): void {
+	update(time: number, delta: number): void {
 		const lerp = followLerp(0.1, delta);
 		this.cameras.main.setLerp(lerp, lerp);
 		const { pos, arrivedAt } = drivePlayer(
@@ -667,7 +669,8 @@ export class ShelfScene extends Phaser.Scene {
 			delta,
 			this.playerTextures,
 		);
-		this.store.getState().setPlayerPos(pos);
+		if (this.publishPlayerPos(pos, time))
+			this.store.getState().setPlayerPos(pos);
 		this.handleCabinApproach(pos);
 		this.publishNearCabin(pos);
 		if (arrivedAt?.kind === "cabin") {
