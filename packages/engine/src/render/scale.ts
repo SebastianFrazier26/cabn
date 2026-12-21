@@ -20,6 +20,9 @@ export const WORLD_PORTAL_SCALE = PORTAL_SCALE * 2;
 // spawning at its exact center (M10b batch-2 review: "the bonfire is huge
 // and the player stands in it"). Targets 80px tall — a modest campfire
 // slightly smaller than a cabinet (96px), not a landmark.
+// These scales (and the tower's and cabin's below) are of the source art;
+// the drawing code converts them to the served texture's real size with
+// render/sourceScale.ts, since the served copy may be shrunk (artDownscale.ts).
 export const BONFIRE_RAW_SIZE_PX = 512;
 export const BONFIRE_SCALE = 0.156;
 
@@ -37,6 +40,8 @@ export const BONFIRE_SCALE = 0.156;
 export const WIZARD_TOWER_RAW_WIDTH_PX = 768;
 export const WIZARD_TOWER_RAW_HEIGHT_PX = 1280;
 export const WIZARD_TOWER_SCALE = 0.14;
+/** The procedural shelf cabin's source height (52x48 grid at cellSize 16). */
+export const SHELF_CABIN_RAW_HEIGHT_PX = 768;
 
 // The procedural shelf cabin (52x48 grid) is rendered at the tower's
 // cellSize 16 (tools/asset-pipeline's gen-world-art.ts LANDMARK_CELL_SIZE),
@@ -80,6 +85,22 @@ export const MONSTER_HOVER_SIZE: Readonly<Record<string, number>> = {
 	bramble: 36,
 	shade: 38,
 };
+
+// MONSTER_HOVER_SIZE was tuned beside the old 96px arch; circling the 2x arch
+// (192px) at those sizes they read as specks, so world monsters get a boost —
+// capped so the already-large ouroboros doesn't swallow the opening.
+export const WORLD_MONSTER_SIZE_BOOST = 1.3;
+export const WORLD_MONSTER_MAX_PX = 72;
+/** A world monster's on-screen size (WorldScene), before monsterOrbit's perspective scale. */
+export function worldMonsterPx(
+	drawnSpecies: string,
+	fallbackPx: number,
+): number {
+	return Math.min(
+		(MONSTER_HOVER_SIZE[drawnSpecies] ?? fallbackPx) * WORLD_MONSTER_SIZE_BOOST,
+		WORLD_MONSTER_MAX_PX,
+	);
+}
 
 /** Smaller than MONSTER_HOVER_SIZE — FileScene's line height is 20px, so a monster standing beside the text has less room than one hovering near a world portal arch. */
 export const MONSTER_FILE_SIZE: Readonly<Record<string, number>> = {

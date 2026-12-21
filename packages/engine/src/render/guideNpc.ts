@@ -7,6 +7,7 @@ import {
 	FX_SPARK_KEY,
 	GUIDE_NPC_BUBBLE_KEY,
 	GUIDE_NPC_BUBBLE_PATH,
+	GUIDE_NPC_FRAME_COUNT,
 	GUIDE_NPC_FRAME_HEIGHT,
 	GUIDE_NPC_FRAME_WIDTH,
 	GUIDE_NPC_IDLE_ANIM,
@@ -28,6 +29,7 @@ import {
 	updateLightPool,
 } from "./lightPools.js";
 import { WORLD_PORTAL_SCALE } from "./scale.js";
+import { scaleForSource, sliceStrip } from "./sourceScale.js";
 
 const DISPLAY_W = (GUIDE_NPC_FRAME_WIDTH * GUIDE_NPC_SCALE) as number;
 const DISPLAY_H = (GUIDE_NPC_FRAME_HEIGHT * GUIDE_NPC_SCALE) as number;
@@ -52,10 +54,7 @@ const IDLE_FRAMES = [0, 1, 0, 1, 0, 2];
 const BUBBLE_SCALE = GUIDE_NPC_SCALE * 1.5;
 
 export function preloadGuideNpcAssets(load: Phaser.Loader.LoaderPlugin): void {
-	load.spritesheet(GUIDE_NPC_KEY, assetUrl(GUIDE_NPC_PATH), {
-		frameWidth: GUIDE_NPC_FRAME_WIDTH,
-		frameHeight: GUIDE_NPC_FRAME_HEIGHT,
-	});
+	load.image(GUIDE_NPC_KEY, assetUrl(GUIDE_NPC_PATH));
 	load.image(GUIDE_NPC_BUBBLE_KEY, assetUrl(GUIDE_NPC_BUBBLE_PATH));
 }
 
@@ -112,12 +111,23 @@ export class GuideNpc {
 		private readonly opts: GuideNpcOptions,
 	) {
 		const hasArt = scene.textures.exists(GUIDE_NPC_KEY);
+		if (hasArt)
+			sliceStrip(scene.textures.get(GUIDE_NPC_KEY), GUIDE_NPC_FRAME_COUNT);
 		this.sprite = hasArt
 			? scene.add.sprite(pos.x, pos.y, GUIDE_NPC_KEY, 0)
 			: scene.add
 					.sprite(pos.x, pos.y, ASSET_KEYS.characterIdle)
 					.setTint(PALETTE.biome.meadow);
-		this.sprite.setScale(GUIDE_NPC_SCALE).setDepth(NPC_DEPTH);
+		// The player-sprite stand-in has the same 512 px source height.
+		this.sprite
+			.setScale(
+				scaleForSource(
+					this.sprite.frame.height,
+					GUIDE_NPC_FRAME_HEIGHT,
+					GUIDE_NPC_SCALE,
+				),
+			)
+			.setDepth(NPC_DEPTH);
 		if (hasArt && !opts.reducedMotion) {
 			if (!scene.anims.exists(GUIDE_NPC_IDLE_ANIM)) {
 				scene.anims.create({

@@ -133,14 +133,13 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 	return (
 		<>
 			<div
-				className="cabn-panel"
+				className="cabn-panel cabn-minimap"
 				data-testid="world-minimap"
 				style={{
 					display: dockOpen ? "none" : undefined,
 					position: "absolute",
 					right: 16,
 					top: 66,
-					width: "min(200px, calc(100% - 32px))",
 					zIndex: 5,
 					pointerEvents: "auto",
 				}}
@@ -301,7 +300,6 @@ function MapDrawing({
 	large: boolean;
 	highlight?: ReadonlySet<string>;
 }): React.ReactElement {
-	const player = useCabnStore(store, (s) => s.playerPos);
 	const rift = useCabnStore(store, (s) => s.riftPos);
 	const visited = useCabnStore(store, (s) => s.visitedClusterIds);
 	const defeated = useCabnStore(store, (s) => s.defeatedMonsterIds);
@@ -330,7 +328,6 @@ function MapDrawing({
 		() => mapProjection(map, width, height),
 		[map, width, height],
 	);
-	const pos = project(player);
 	return (
 		<svg
 			viewBox={`0 0 ${width} ${height}`}
@@ -468,17 +465,33 @@ function MapDrawing({
 						</polygon>
 					);
 				})()}
-			<circle
-				data-testid={large ? "map-player" : "minimap-player"}
-				cx={pos.x}
-				cy={pos.y}
-				r={large ? 6 : 4}
-				fill="#ffd86b"
-				stroke="#372811"
-				strokeWidth={2}
-			>
-				<title>You are here</title>
-			</circle>
+			<PlayerMarker store={store} project={project} large={large} />
 		</svg>
+	);
+}
+
+/** The only part of the map that follows the player; split out so a move re-renders one circle rather than every path, clearing and portal. */
+function PlayerMarker({
+	store,
+	project,
+	large,
+}: {
+	store: StoreApi<CabnStore>;
+	project: ReturnType<typeof mapProjection>;
+	large: boolean;
+}): React.ReactElement {
+	const pos = project(useCabnStore(store, (s) => s.playerPos));
+	return (
+		<circle
+			data-testid={large ? "map-player" : "minimap-player"}
+			cx={pos.x}
+			cy={pos.y}
+			r={large ? 6 : 4}
+			fill="#ffd86b"
+			stroke="#372811"
+			strokeWidth={2}
+		>
+			<title>You are here</title>
+		</circle>
 	);
 }

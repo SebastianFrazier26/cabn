@@ -116,10 +116,11 @@ import {
 	BONFIRE_RAW_SIZE_PX,
 	BONFIRE_SCALE,
 	CABINET_SCALE,
-	MONSTER_HOVER_SIZE,
 	WORLD_PORTAL_SCALE,
+	worldMonsterPx,
 } from "../render/scale.js";
 import { SignLayer } from "../render/signposts.js";
+import { scaleForSource } from "../render/sourceScale.js";
 import { computeWorldBounds as sharedComputeWorldBounds } from "../render/worldBounds.js";
 import {
 	parseWorldChunkKey,
@@ -203,6 +204,7 @@ import {
 	layoutPortalRing,
 	type PortalRingSizes,
 } from "../systems/portalRing.js";
+import { createPositionThrottle } from "../systems/positionThrottle.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
 import {
@@ -337,17 +339,6 @@ const MONSTER_DEPTH = 4;
 const BASE_ARCH_RISE_REACH = PORTAL_ARCH_DISPLAY_SIZE * 0.75;
 /** Reach either side of a path's midpoint for the cross-cluster ouroboros' figure-eight. */
 const PATH_MONSTER_LOOP_PX = 70;
-// MONSTER_HOVER_SIZE was tuned beside the old 96px arch; circling the 2x arch
-// (192px) at those sizes they read as specks, so world monsters get a boost —
-// capped so the already-large ouroboros doesn't swallow the opening.
-const WORLD_MONSTER_SIZE_BOOST = 1.3;
-const WORLD_MONSTER_MAX_PX = 72;
-function worldMonsterPx(drawnSpecies: string, fallbackPx: number): number {
-	return Math.min(
-		(MONSTER_HOVER_SIZE[drawnSpecies] ?? fallbackPx) * WORLD_MONSTER_SIZE_BOOST,
-		WORLD_MONSTER_MAX_PX,
-	);
-}
 const ARCH_OPENING: ArchOpening = {
 	width: PORTAL_ARCH_DISPLAY_SIZE * ARCH_OPENING_WIDTH_RATIO,
 	height: PORTAL_ARCH_DISPLAY_SIZE * ARCH_OPENING_HEIGHT_RATIO,
@@ -584,6 +575,7 @@ export class WorldScene extends Phaser.Scene {
 		esc: Phaser.Input.Keyboard.Key;
 	};
 	private walker!: ClickWalker;
+	private readonly publishPlayerPos = createPositionThrottle();
 	private pointerInput!: PointerInputHandle;
 	/** A click-walk arrived at this interactable; handled in update() once portal approach state is current. */
 	private pendingArrival: { target: Interactable; waitedMs: number } | null =
@@ -2074,7 +2066,15 @@ export class WorldScene extends Phaser.Scene {
 				pos.y,
 				OPTIONAL_ASSET_KEYS.bonfireFrame(0),
 			);
-			sprite.setScale(BONFIRE_SCALE).setDepth(2);
+			sprite
+				.setScale(
+					scaleForSource(
+						sprite.frame.height,
+						BONFIRE_RAW_SIZE_PX,
+						BONFIRE_SCALE,
+					),
+				)
+				.setDepth(2);
 			sprite.play(BONFIRE_IDLE_ANIM);
 			return sprite;
 		}
@@ -2783,7 +2783,8 @@ export class WorldScene extends Phaser.Scene {
 		);
 		if (arrivedAt) this.pendingArrival = { target: arrivedAt, waitedMs: 0 };
 		else if (this.walker.walking) this.pendingArrival = null;
-		this.store.getState().setPlayerPos(pos);
+		if (this.publishPlayerPos(pos, this.time.now))
+			this.store.getState().setPlayerPos(pos);
 	}
 
 	/** Interacts with whatever a click-walk just arrived at — the same outcome Enter would have there. A portal whose chunk is still loading waits a moment rather than opening as "no preview". */
