@@ -160,6 +160,8 @@ export async function enterSampleWorld(
 		settleMs?: number;
 		/** Pass null to keep a viewport the spec already set. */
 		viewport?: { width: number; height: number } | null;
+		/** Extra query string for the demo page, e.g. "history=0". */
+		query?: string;
 	} = {},
 ): Promise<void> {
 	const settleMs = options.settleMs ?? 1500;
@@ -168,7 +170,7 @@ export async function enterSampleWorld(
 			? { width: 1280, height: 800 }
 			: options.viewport;
 	if (viewport) await page.setViewportSize(viewport);
-	await page.goto("/?e2e=1");
+	await page.goto(options.query ? `/?e2e=1&${options.query}` : "/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
 	await walkToward(page, { x: 0, y: -480 }, 50);
