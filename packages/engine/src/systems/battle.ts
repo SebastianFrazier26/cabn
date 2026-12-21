@@ -10,6 +10,7 @@ import {
 	externalFindingLine,
 	extractRelativeRefs,
 	leakedSecret,
+	leakedSecretIgnoringAllowMarker,
 	parseFailure,
 	resolveRelativeRefTarget,
 	smellOptionsFromRule,
@@ -29,7 +30,8 @@ const PER_FILE_ANNOTATOR_BY_CODE: Partial<Record<ErrorCode, Annotator>> = {
 	InvalidMode: encodingIssue,
 	WispNote: todoMarker,
 	SyntaxError: syntaxError,
-	LeakedSecret: leakedSecret,
+	// Writing cabn-allow-secret beside a key must not count as removing it.
+	LeakedSecret: leakedSecretIgnoringAllowMarker,
 	DeadCode: deadCode,
 	CodeSmell: codeSmell,
 };
@@ -177,7 +179,9 @@ export function annotateFileLive(
 ): ErrorAnnotation[] {
 	const seen = new Set<Annotator>();
 	const results: ErrorAnnotation[] = [];
-	for (const annotator of Object.values(PER_FILE_ANNOTATOR_BY_CODE)) {
+	for (const [code, recheck] of Object.entries(PER_FILE_ANNOTATOR_BY_CODE)) {
+		// The live list matches what a build would spawn, so a marked example key is not listed.
+		const annotator = code === "LeakedSecret" ? leakedSecret : recheck;
 		if (!annotator || seen.has(annotator)) continue; // a couple of codes above share the same annotator function
 		seen.add(annotator);
 		results.push(...annotator({ file, content, worldFiles }));

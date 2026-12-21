@@ -133,6 +133,60 @@ export interface PlannedProp {
 	y: number;
 }
 
+/** An axis-aligned box centred on (x, y) — a sprite's drawn area, since props and arches both use the default centre origin. */
+export interface CenteredBox {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** Beyond this share of the smaller box, two drawn sprites read as one stacked on the other (2026-12-21: two cottages 88px apart drew as a two-storey house). */
+export const PROP_MAX_OVERLAP_FRAC = 0.1;
+
+function overlapArea(a: CenteredBox, b: CenteredBox): number {
+	const w =
+		Math.min(a.x + a.w / 2, b.x + b.w / 2) -
+		Math.max(a.x - a.w / 2, b.x - b.w / 2);
+	const h =
+		Math.min(a.y + a.h / 2, b.y + b.h / 2) -
+		Math.max(a.y - a.h / 2, b.y - b.h / 2);
+	return w > 0 && h > 0 ? w * h : 0;
+}
+
+export function boxesOverlap(
+	a: CenteredBox,
+	b: CenteredBox,
+	maxFrac = PROP_MAX_OVERLAP_FRAC,
+): boolean {
+	return overlapArea(a, b) > maxFrac * Math.min(a.w * a.h, b.w * b.h);
+}
+
+/**
+ * Drops, in plan order, every prop whose drawn box overlaps a blocker (an
+ * arch, another clearing's prop) or a prop already kept. placeScatter's
+ * keepouts test centres against one radius for every prop, which let tall
+ * props (cottage, large tree) stack or sit across an arch. Dropping rather
+ * than re-sampling keeps every other prop of every world exactly where it was.
+ */
+export function dropOverlappingProps(
+	planned: readonly PlannedProp[],
+	footprints: Readonly<Record<PropName, { w: number; h: number }>>,
+	blockers: readonly CenteredBox[] = [],
+): PlannedProp[] {
+	const kept: PlannedProp[] = [];
+	const keptBoxes: CenteredBox[] = [];
+	for (const prop of planned) {
+		const fp = footprints[prop.name];
+		const box = { x: prop.x, y: prop.y, w: fp.w, h: fp.h };
+		if (blockers.some((b) => boxesOverlap(box, b))) continue;
+		if (keptBoxes.some((b) => boxesOverlap(box, b))) continue;
+		kept.push(prop);
+		keptBoxes.push(box);
+	}
+	return kept;
+}
+
 /**
  * Where a cluster's props go — pure position/name data, no sprites, split
  * out of placeProps (M10 stream-bake round 3) so WorldScene can plan every

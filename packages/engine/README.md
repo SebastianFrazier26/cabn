@@ -18,13 +18,14 @@ function App() {
 }
 ```
 
-Two optional props cover hosting:
+Four optional props cover hosting:
 
 - `assetBaseUrl` (default `"/assets"`): where the host serves cabn's sprite set (`originals/`, `placeholders/`, as copied from `assets/generated`), for example a CDN prefix. It is one setting per page: the last `CabnGame` mounted sets it for all. Changing it re-creates the game.
 - `pets` (default `true`): `false` removes the AI pets entirely. No sprite, corner button, setup panel or chat.
+- `history` (default `true`): `false` never requests the world's git history (`git/meta.json`, and so `releases.json` and the git objects). For a host whose worlds were built with `--no-history`, where that request would only 404 on every world entry. The rift, timeline and pensieve stay away, as they do when the file is missing.
 - `markdownImages` (default `false`): `true` lets the file view's markdown preview load pictures. See "Images in the markdown preview" below before turning it on.
 
-`createCabnGame(container, target, { assetBaseUrl, pets })` takes the same options.
+`createCabnGame(container, target, { assetBaseUrl, pets, history })` takes the same options, except `markdownImages`, which only the `CabnGame` component reads.
 
 A world whose `showcase.json` names a hero site (cabn.json `sites[].hero`) stands that site's arch between the spawn bonfire and the arch ring, with a pulsing gold glow (static under reduced motion). A fresh visit spawns close enough that the site's live page is the first thing in view. On a shelf, walking up to a cabin whose entry has a description, links or a hero url shows them in a card (`ShelfWorldCard`). Up to 8 cabins keep the classic 480px ring, and more widen it so neighbours never overlap.
 
