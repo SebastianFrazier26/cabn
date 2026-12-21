@@ -10,6 +10,17 @@
 - **The minimap takes at most a third of a narrow game.** It was 200px wide everywhere, about half a phone. It now keeps 200px wherever the game is at least ~716px wide and shrinks to a third of the game's own width below that (`.cabn-minimap`). "Map (M)" still opens the full map.
 - **The minimap redraws only its player dot, about 10 times a second.** The scenes now push the player's position to the store at most every 100 ms while walking (and always on the frame the player stops), and the minimap's paths, clearings and portals no longer rerender when it changes.
 - Measured locally against a static server, local Lighthouse 12 mobile settings, median of 5 runs: 7.0 MB -> 4.0 MB transferred, largest contentful paint and time to interactive 24.7 s -> 17.8 s; performance score (36), first contentful paint (15.0 s) and total blocking time (~0.28 s) did not move. Through shelf start-up on a DPR 3 phone viewport: image bytes 7.1 MB -> 1.9 MB, decoded image memory 72.3 MiB -> 21.4 MiB.
+## 2026-12-21 — Rust, Go, YAML, TOML and shell are coloured too
+
+- **Five more languages in the file view and the spellbook.** Rust, Go, YAML, TOML and shell files
+  (`.rs`, `.go`, `.yaml`/`.yml`, `.toml`, `.sh`/`.bash`/`.zsh` and shebang scripts) now get the same
+  colour roles as TypeScript or Python, on the parchment page, in the spellbook and in arch previews.
+  They use `@codemirror/legacy-modes` (same maintainer as CodeMirror), pinned at 6.5.4: one package,
+  one 2-5 KB file per mode, each fetched only when a file of that language is opened. No new
+  transitive package (6.5.5 adds `@codemirror/streamparser` and needs `@codemirror/language` 6.13;
+  its mode files are byte-identical to 6.5.4's). The rejected alternative, `@codemirror/lang-rust`,
+  `lang-go` and `lang-yaml`, would add six packages and still leave TOML and shell uncoloured. The
+  4.5:1 contrast test on `PARCHMENT_SYNTAX` is unchanged: no new colours were added.
 
 ## 2026-12-21 — Lighter worlds on phones, and a monster count that reads as a game
 
@@ -47,11 +58,12 @@
   it). Parsing uses the Lezer parsers the spellbook already loads (lazily, per language); edits
   reparse only around the change. Each line draws one text object per colour, all on the same
   monospace grid, so caret and click columns are unchanged. Markdown keeps its enchanted rendering.
-  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook; files over
-  400,000 characters also stay plain, and so does any line over 2,000 characters (a minified
-  bundle's one huge line took seconds to colour and was redone on every edit to it). Each line's
-  colour runs are worked out once per parse, so moving the caret does not recompute them.
-  `@lezer/common` (already installed through CodeMirror) is now a direct, pinned dependency of `@cabn/engine`; no new package was added.
+  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook (superseded
+  for Rust, Go, YAML, TOML and shell by the entry above); files over 400,000 characters also stay
+  plain, and so does any line over 2,000 characters (a minified bundle's one huge line took seconds
+  to colour and was redone on every edit to it). Each line's colour runs are worked out once per
+  parse, so moving the caret does not recompute them. `@lezer/common` (already installed through
+  CodeMirror) is now a direct, pinned dependency of `@cabn/engine`; no new package was added.
 - **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
   metrics probe, and Courier New's underscore sits below it, so `random_drop` drew as `random drop`.
   File-view text now has 4px of bottom padding.
