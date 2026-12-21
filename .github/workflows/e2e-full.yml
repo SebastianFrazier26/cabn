@@ -46,6 +46,7 @@ jobs:
       - run: pnpm --filter @cabn/demo exec playwright test --workers=1 --shard=${{ matrix.shard }}/6 --retries=0
         env:
           E2E_TIME_SCALE: "3"
+          CABN_E2E_LOWRES: "2"
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

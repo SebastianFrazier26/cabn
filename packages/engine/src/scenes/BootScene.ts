@@ -131,7 +131,9 @@ export class BootScene extends Phaser.Scene {
 			loadMonsterIndex(resolveRelativeUrl(worldBase, MONSTER_INDEX_FILENAME)),
 			loadEmbedIndex(resolveRelativeUrl(worldBase, EMBED_INDEX_FILENAME)),
 			loadSignIndex(resolveRelativeUrl(worldBase, SIGN_INDEX_FILENAME)),
-			loadGitMeta(resolveRelativeUrl(historyBase, GIT_META_FILENAME)),
+			this.registry.get(HISTORY_REGISTRY_KEY) === false
+				? Promise.resolve(null)
+				: loadGitMeta(resolveRelativeUrl(historyBase, GIT_META_FILENAME)),
 			loadShowcase(resolveRelativeUrl(worldBase, SHOWCASE_FILENAME)),
 		]).then(([media, extraMonsters, embeds, signs, gitMeta, showcase]) => {
 			if (!this.scene.isActive()) return;
@@ -223,6 +225,9 @@ async function loadMonsterIndex(url: string): Promise<Monster[]> {
 		return [];
 	}
 }
+
+/** game.registry key for CabnGameOptions.history; false skips git/meta.json, so the world has no rift, timeline or pensieve. */
+export const HISTORY_REGISTRY_KEY = "historyEnabled";
 
 /** git/meta.json: same optional/advisory contract — no git directory just means no rift, timeline or pensieve. */
 async function loadGitMeta(url: string): Promise<GitMeta | null> {

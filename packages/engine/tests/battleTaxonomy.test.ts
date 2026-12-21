@@ -7,7 +7,7 @@ import {
 } from "@cabn/converter/browser";
 import type { PortalFile } from "@cabn/world-schema";
 import { describe, expect, it } from "vitest";
-import { checkMonsterFixed } from "../src/systems/battle.js";
+import { annotateFileLive, checkMonsterFixed } from "../src/systems/battle.js";
 import { speciesDisplayName } from "../src/systems/monsterDisplay.js";
 
 function file(path: string, language: string): PortalFile {
@@ -53,6 +53,28 @@ describe("checkMonsterFixed — M10 classes", () => {
 				world,
 			),
 		).toBe(true);
+	});
+
+	it("LeakedSecret: adding the cabn-allow-secret marker does not defeat the magpie", () => {
+		const key = ["sk-", "ant-", "demo-cabnFakeKeyForTheMagpie42"].join("");
+		const content = `export const key = "${key}";\n`;
+		const [magpie] = leakedSecret({ file: ts, content, worldFiles: world });
+		if (!magpie) throw new Error("expected a magpie");
+		for (const marked of [
+			`export const key = "${key}"; // cabn-allow-secret\n`,
+			`export const key = "${key}"; /* cabn-allow-secret */\n`,
+		])
+			expect(checkMonsterFixed(magpie, ts, marked, world)).toBe(false);
+	});
+
+	it("LeakedSecret: the live error list matches a build, so a marked line is not listed", () => {
+		const key = ["sk-", "ant-", "demo-cabnFakeKeyForTheMagpie42"].join("");
+		const codes = (content: string) =>
+			annotateFileLive(ts, content, world).map((r) => r.code);
+		expect(codes(`export const key = "${key}";\n`)).toContain("LeakedSecret");
+		expect(
+			codes(`export const key = "${key}"; // cabn-allow-secret\n`),
+		).not.toContain("LeakedSecret");
 	});
 
 	it("DeadCode: fixed by using or deleting the import", () => {
