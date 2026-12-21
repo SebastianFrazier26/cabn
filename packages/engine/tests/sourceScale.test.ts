@@ -96,4 +96,15 @@ describe("sizing sprites from the served texture", () => {
 		expect([...strip.frames.entries()]).toEqual(before);
 		expect(strip.frames.get(3)).toEqual([192, 0, 64, 64]);
 	});
+
+	test("a strip whose width doesn't divide gets whole-texel frames", () => {
+		const strip = fakeStrip(102, 25);
+		sliceStrip(strip, PET_FRAME_COUNT);
+		expect([...strip.frames.values()]).toEqual([
+			[0, 0, 25, 25],
+			[25, 0, 25, 25],
+			[50, 0, 25, 25],
+			[75, 0, 25, 25],
+		]);
+	});
 });

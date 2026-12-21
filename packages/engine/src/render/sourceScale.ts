@@ -37,7 +37,10 @@ export function sliceStrip(texture: StripTexture, count: number): void {
 	if (texture.has(count - 1)) return;
 	const source = texture.source[0];
 	if (!source) return;
-	const width = source.width / count;
+	// Whole texels: a strip whose width isn't a multiple of `count` would
+	// otherwise get fractional frame edges that bleed a column of the
+	// neighbouring frame in. Any spare columns are left off the right end.
+	const width = Math.floor(source.width / count);
 	for (let i = 0; i < count; i++) {
 		texture.add(i, 0, i * width, 0, width, source.height);
 	}
