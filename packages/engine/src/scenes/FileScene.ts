@@ -21,6 +21,7 @@ import type { CabnBus } from "../bridge/events.js";
 import type { CabnMode, CabnStore } from "../bridge/store.js";
 import { attachGlow } from "../fx/GlowPipeline.js";
 import { PALETTE, toCssColor } from "../palette.js";
+import { loadLanguage } from "../react/editorLanguages.js";
 import {
 	attachPointerInput,
 	type PointerInputHandle,
@@ -50,6 +51,12 @@ import {
 	wordRangeAt,
 } from "../systems/caretMotion.js";
 import type { ClickTarget, Interactable } from "../systems/clickWalk.js";
+import {
+	CodeHighlighter,
+	PARCHMENT_SYNTAX,
+	type SyntaxRun,
+	syntaxLayers,
+} from "../systems/codeHighlight.js";
 import {
 	enchantMdLine,
 	type MdSegment,
@@ -128,6 +135,13 @@ const BUFFER_LINES = 20;
 const EXIT_MARGIN = 160;
 const BASE_FONT_SIZE = 13;
 const MONO_FONT = '"Courier New", monospace';
+/**
+ * Phaser sizes a text canvas from its "|MÉqgy" metrics probe, and Courier
+ * New's underscore sits below that descender, so every `_` was clipped away
+ * (`random_drop` drew as `random drop`). Bottom padding only grows the
+ * canvas; glyphs stay where they were.
+ */
+const LINE_TEXT_PADDING = { bottom: 4 };
 const CODE_BOX_PAD_X = 3;
 const CARET_BLINK_MS = 530;
 const DOUBLE_CLICK_MS = 400;
@@ -159,6 +173,7 @@ function segmentTextStyle(
 	const base = {
 		fontFamily: MONO_FONT,
 		fontSize: `${BASE_FONT_SIZE}px`,
+		padding: LINE_TEXT_PADDING,
 	};
 	switch (style) {
 		case "heading1":
@@ -261,6 +276,8 @@ export class FileScene extends Phaser.Scene {
 	private saveToDisk: FileSceneData["saveToDisk"];
 	/** Bumped per init(): the scene instance is reused for every file, so an async save outcome checks it still belongs to this visit. */
 	private visit = 0;
+	/** Null until the file's language loads, and for languages without a parser (plain ink then). */
+	private highlighter: CodeHighlighter | null = null;
 	private parchmentTint: number | undefined;
 	private backdrop: number | undefined;
 	private monsterSkin: MonsterSkinArt = null;
@@ -336,6 +353,7 @@ export class FileScene extends Phaser.Scene {
 		this.monstersInRange = new Set();
 		this.encounterMonsterId = null;
 		this.exiting = false;
+		this.highlighter = null;
 	}
 
 	create(): void {
@@ -343,6 +361,7 @@ export class FileScene extends Phaser.Scene {
 		if (this.backdrop !== undefined)
 			this.cameras.main.setBackgroundColor(this.backdrop);
 		this.reducedMotion = prefersReducedMotion();
+		this.loadHighlighter();
 		this.isMac = detectMac(
 			typeof navigator === "undefined" ? "" : navigator.platform,
 		);
@@ -503,10 +522,26 @@ export class FileScene extends Phaser.Scene {
 		return state.doc.lineAt(state.selection.main.head).number - 1;
 	}
 
+	/** Markdown keeps its own enchanted rendering; everything else gets colour once its language chunk arrives. */
+	private loadHighlighter(): void {
+		if (this.file.kind === "markdown") return;
+		const visit = this.visit;
+		loadLanguage(this.file.language)
+			.then((language) => {
+				if (!language || visit !== this.visit || this.exiting) return;
+				this.highlighter = new CodeHighlighter(language.parser);
+				this.highlighter.update(this.doc);
+				this.linesDirty = true;
+			})
+			// A language chunk that fails to load leaves the page in plain ink, as before highlighting existed.
+			.catch(() => {});
+	}
+
 	private onBufferChanged(
 		prev: EditorState | null,
 		next: EditorState | null,
 	): void {
+		if (next && prev?.doc !== next.doc) this.highlighter?.update(next.doc);
 		this.linesDirty = true;
 		this.caretDirty = true;
 		this.blinkEpoch = this.time.now;
@@ -1745,13 +1780,20 @@ export class FileScene extends Phaser.Scene {
 			const raw =
 				this.file.kind !== "markdown" || (index >= rawFrom && index <= rawTo);
 			const current = index === caretLine;
-			const key = `${raw ? "r" : "m"}${current ? "*" : " "}${text}`;
+			const runs =
+				raw && this.file.kind !== "markdown"
+					? (this.highlighter?.lineRuns(doc, index) ?? null)
+					: null;
+			const runKey = runs
+				? runs.map((r) => `${r.to}${r.role ?? ""}`).join(",")
+				: "";
+			const key = `${raw ? "r" : "m"}${current ? "*" : " "}${runKey}|${text}`;
 			const existing = this.activeLines.get(index);
 			if (existing?.key === key) continue;
 			existing?.container.destroy();
 			const spans: PaintedSpan[] | undefined = raw ? undefined : [];
 			this.activeLines.set(index, {
-				container: this.buildLine(index, text, current, spans),
+				container: this.buildLine(index, text, current, spans, runs),
 				key,
 				spans,
 			});
@@ -1875,6 +1917,7 @@ export class FileScene extends Phaser.Scene {
 		line: string,
 		current: boolean,
 		spans: PaintedSpan[] | undefined,
+		runs: readonly SyntaxRun[] | null = null,
 	): Phaser.GameObjects.Container {
 		const y = index * LINE_HEIGHT - LINE_HEIGHT / 2;
 		const objects: Phaser.GameObjects.GameObject[] = [];
@@ -1891,11 +1934,25 @@ export class FileScene extends Phaser.Scene {
 
 		if (spans) {
 			objects.push(...this.buildMarkdownSegments(line, spans));
+		} else if (runs) {
+			for (const layer of syntaxLayers(line, runs)) {
+				objects.push(
+					this.add.text(TEXT_X, 0, layer.text, {
+						fontFamily: MONO_FONT,
+						fontSize: `${BASE_FONT_SIZE}px`,
+						padding: LINE_TEXT_PADDING,
+						color: toCssColor(
+							layer.role ? PARCHMENT_SYNTAX[layer.role] : PALETTE.ink,
+						),
+					}),
+				);
+			}
 		} else {
 			objects.push(
 				this.add.text(TEXT_X, 0, line.replace(/\t/g, "    "), {
 					fontFamily: MONO_FONT,
 					fontSize: `${BASE_FONT_SIZE}px`,
+					padding: LINE_TEXT_PADDING,
 					color: toCssColor(PALETTE.ink),
 				}),
 			);

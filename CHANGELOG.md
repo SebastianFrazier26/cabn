@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-21 — The file view colours code, and shows underscores again
+
+- **Syntax highlighting on the parchment page.** Opening a TypeScript, JavaScript, Python, JSON, CSS
+  or HTML file now colours keywords, strings, numbers, comments, types, functions/properties and
+  attributes, using the same roles as the spellbook (`react/editorTheme.ts`). The spellbook's day
+  colours measure ~3.8:1 on parchment, so each is darkened in lightness only until it clears WCAG AA
+  4.5:1 there (`PARCHMENT_SYNTAX` in `systems/codeHighlight.ts`; `tests/codeHighlight.test.ts` pins
+  it). Parsing uses the Lezer parsers the spellbook already loads (lazily, per language); edits
+  reparse only around the change. Each line draws one text object per colour, all on the same
+  monospace grid, so caret and click columns are unchanged. Markdown keeps its enchanted rendering.
+  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook; files over
+  400,000 characters also stay plain. `@lezer/common` (already installed through CodeMirror) is now a
+  direct, pinned dependency of `@cabn/engine`; no new package was added.
+- **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
+  metrics probe, and Courier New's underscore sits below it, so `random_drop` drew as `random drop`.
+  File-view text now has 4px of bottom padding.
+
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
 - **New package `@cabn/blog` 0.1.0.** A blog for React sites, separate from the game: it imports nothing from `@cabn/engine`, and a blog page downloads none of it.
