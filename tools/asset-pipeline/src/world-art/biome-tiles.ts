@@ -178,19 +178,29 @@ function buildEdgeTile(mask: number, grass: GroundTones): Grid {
 		}
 	}
 
+	// A pixel past the tile's own edge on a side whose neighbour is ground
+	// is grass too: without this every tile shaded the sides it shares with
+	// the next one, so a clearing's rim read as a chain of outlined boxes
+	// (fixed 2026-12-21).
+	const groundAt = (x: number, y: number): boolean => {
+		if (y < 0) return (mask & 1) !== 0;
+		if (x >= TILE_GRID) return (mask & 2) !== 0;
+		if (y >= TILE_GRID) return (mask & 4) !== 0;
+		if (x < 0) return (mask & 8) !== 0;
+		return inside(x, y);
+	};
+
 	// A one-pixel shadow line just inside the grass boundary reads as the
 	// grass's own edge catching a little shade — deliberate, static shading,
 	// not a texture pass.
 	for (let y = 0; y < TILE_GRID; y++) {
 		for (let x = 0; x < TILE_GRID; x++) {
 			if (!inside(x, y)) continue;
-			const onEdge = ![
-				[x + 1, y],
-				[x - 1, y],
-				[x, y + 1],
-				[x, y - 1],
-			].every(([nx, ny]) =>
-				nx === undefined || ny === undefined ? true : inside(nx, ny),
+			const onEdge = !(
+				groundAt(x + 1, y) &&
+				groundAt(x - 1, y) &&
+				groundAt(x, y + 1) &&
+				groundAt(x, y - 1)
 			);
 			if (onEdge) setPixel(grid, x, y, grass.shadow);
 		}

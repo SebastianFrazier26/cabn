@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
+
+- **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile
+  (`tools/asset-pipeline/src/world-art/biome-tiles.ts`) drew its one-pixel shadow line on every
+  side, including the sides it shares with the next ground tile, because a pixel just past the
+  tile's own edge counted as "not grass". On the field that showed as rows of faint outlined
+  rectangles around every clearing. A pixel across a shared side now counts as grass. The meadow,
+  grove and glade sheets and the shadow realm's netherrack/obsidian sheets are regenerated; nothing
+  else in the art changed. Tests: `tools/asset-pipeline/tests/biome-tiles.test.ts`.
+- **Props no longer stack on each other or sit across an arch.** Prop placement kept props apart
+  by centre distance only (60px for every kind) and only kept clear of the clearing's own arches.
+  Tall props overlapped: two cottages 88px apart drew as one two-storey house, and a cottage could
+  sit half under a neighbouring clearing's arch (props draw below arches, so it looked wrong too).
+  `dropOverlappingProps` (`render/propPlacement.ts`) now drops any planned prop whose drawn box
+  overlaps a kept prop or any clearing's arch by more than 10% of the smaller box. Dropping, not
+  re-sampling, leaves every other prop where it was. Measured on local builds: overlapping prop
+  pairs SafeAscent 20 -> 0, SaViMAE 4 -> 0 (mlb-fan-sentiment had 7, cabn 17, not re-measured);
+  props per world drop about 13% (SafeAscent 295 -> 256, SaViMAE 64 -> 54).
 ## 2026-12-17 — Audit clean again: `semver` 7.8.6
 
 - **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
