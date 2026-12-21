@@ -1,0 +1,115 @@
+{
+	"id": "root",
+	"weight": 6,
+	"children": [
+		{
+			"id": "docs",
+			"weight": 4,
+			"children": [
+				{
+					"id": "docs--results",
+					"weight": 19,
+					"children": []
+				},
+				{
+					"id": "docs--superpowers--handoffs",
+					"weight": 1,
+					"children": []
+				},
+				{
+					"id": "docs--superpowers--plans",
+					"weight": 3,
+					"children": []
+				},
+				{
+					"id": "docs--superpowers--specs",
+					"weight": 6,
+					"children": []
+				}
+			]
+		},
+		{
+			"id": "experiments",
+			"weight": 18,
+			"children": [
+				{
+					"id": "experiments--continuous",
+					"weight": 5,
+					"children": []
+				},
+				{
+					"id": "experiments--slot_compress",
+					"weight": 8,
+					"children": []
+				},
+				{
+					"id": "experiments--spike_thin",
+					"weight": 12,
+					"children": []
+				}
+			]
+		},
+		{
+			"id": "integrations",
+			"weight": 1,
+			"children": [
+				{
+					"id": "integrations--claude",
+					"weight": 1,
+					"children": []
+				},
+				{
+					"id": "integrations--codex--loosy",
+					"weight": 1,
+					"children": [
+						{
+							"id": "integrations--codex--loosy--agents",
+							"weight": 1,
+							"children": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "site",
+			"weight": 5,
+			"children": [
+				{
+					"id": "site--src",
+					"weight": 4,
+					"children": []
+				}
+			]
+		},
+		{
+			"id": "src--loosy_goose",
+			"weight": 27,
+			"children": [
+				{
+					"id": "src--loosy_goose--sessions",
+					"weight": 6,
+					"children": []
+				}
+			]
+		},
+		{
+			"id": "tests",
+			"weight": 40,
+			"children": [
+				{
+					"id": "tests--fixtures--sessions",
+					"weight": 2,
+					"children": []
+				}
+			]
+		},
+		{
+			"id": "tests__2",
+			"weight": 13,
+			"children": [],
+			"annexOf": "tests"
+		}
+	],
+	"minRingRadius": 384
+}

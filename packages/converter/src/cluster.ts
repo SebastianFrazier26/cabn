@@ -138,6 +138,7 @@ function toLayoutNode(
 		id: a.id,
 		weight: a.files.length,
 		children: [],
+		annexOf: group.main.id,
 	}));
 	return [main, ...annexNodes];
 }

@@ -7,6 +7,8 @@ export interface LayoutTreeNode {
 	children: LayoutTreeNode[];
 	/** A floor on this node's arch-ring radius (the root's, when a hero site stands inside it). */
 	minRingRadius?: number;
+	/** On an overflow shard: the sibling (or, for the root's own shards, the parent) it splits from, joined to it by a trail. */
+	annexOf?: string;
 }
 
 export interface LayoutPosition {
@@ -14,31 +16,25 @@ export interface LayoutPosition {
 	y: number;
 }
 
-// Halved from 900/120 (2026-09-21 world-hierarchy redesign): walking a
-// multi-depth world to reach an inner cluster took too long at the original
-// scale. Jitter is halved in lockstep with the ring radius so it stays the
-// same fraction of ring spacing instead of overlapping neighboring rings.
-// 2026-09-28: back up to 600 with the 2x world portal arches — a weight-1
-// clearing's estimatedClearingRadius() is now 270px, so a parent/child pair
-// needs 600px (2x270 + CLEARING_GAP_PX) and a 450px ring had separateClusters()
-// shoving every depth-1 cluster off its ring. Walks are ~33% longer in px,
-// but everything along them is drawn 2x larger, so they read about the same.
-// 2026-11-17: there are no fixed rings any more, so this is only the floor
-// for solveRadii()'s search steps; real distances come from the clearings.
-const RING_RADIUS_PER_DEPTH = 600;
+// Jitter keeps a row of clearings from reading as a ruled grid. Every
+// spacing below reserves it on both sides, and the clearance checks run on
+// the jittered positions themselves.
 const JITTER_RANGE = 60;
-const OPEN_STEP_PX = 100;
-const OPEN_STEP_BUDGET = 400;
-// A clearing keeps this much beyond its radius inside its wedge: jitter moves
-// a node up to ~85px, and the wedge is what keeps neighbors off each other.
-// Paths are tested against a slightly smaller margin so a clear radius
-// always exists.
-const WEDGE_MARGIN_PX = 90;
+// A path keeps this far off every clearing it does not join: the clearing
+// radius already includes the 90px outer margin, and an arch at the ring
+// pokes ~6px past it, so 80 leaves a road ribbon's half-width and some grass.
 const PATH_MARGIN_PX = 80;
-// A child far to the side of a parent that is itself far out can have no clear
-// radius at all; past this multiple of its own radius it stays put instead of
-// flying off, and the separation guard takes over.
-const MAX_PATH_PUSH = 4;
+const ROW_STEP_PX = 20;
+// estimatedClearingRadius() assumes a clearing's paths leave it evenly
+// spread. In rows they leave up, down and sideways, and the engine's
+// portalRing.ts grows a ring 6% at a time until its arches fit between them
+// (cabn's own src/systems grew 1,299 -> 1,377px), so rows space clearings
+// for two such steps.
+const RING_GROWTH_ALLOWANCE = 0.12;
+// Rows never sit closer than this even where nothing in them shares width
+// with the row before, so a row still reads as a row.
+const MIN_ROW_STEP_PX = 600;
+const ROW_DOUBLINGS = 24;
 
 // mulberry32 — small seeded PRNG. Determinism (same tree -> same layout every
 // run) requires seeding from the cluster path, never from Date.now() or
@@ -62,324 +58,323 @@ function jitter(id: string): LayoutPosition {
 	};
 }
 
-interface NodeInfo {
-	node: LayoutTreeNode;
-	depth: number;
-	parent: NodeInfo | undefined;
-	children: NodeInfo[];
-	clearingRadius: number;
-	/** Angular slice of the full circle this node's subtree owns. */
-	sectorStart: number;
-	sectorEnd: number;
+interface PlacedNode {
+	id: string;
+	radius: number;
+	/** Half the width a node reserves in its row: its clearing, half the gap, and the jitter either way. */
+	half: number;
+	jitter: LayoutPosition;
+	/** Signed row: 0 is the root's, positive below it, negative above. */
+	row: number;
+	x: number;
+	y: number;
 }
 
-function collectInfo(
-	node: LayoutTreeNode,
-	depth: number,
-	parent: NodeInfo | undefined,
-	out: NodeInfo[],
-): NodeInfo {
-	const clearingRadius = Math.max(
+/**
+ * A directory's clearing plus its overflow shards: the annexes stand right
+ * beside it in its row (the first to the right, the second to the left), so
+ * the trail to each one crosses no other clearing. Any further annexes
+ * become its first children, one row on.
+ */
+interface Unit {
+	main: PlacedNode;
+	right: PlacedNode | undefined;
+	left: PlacedNode | undefined;
+	children: Unit[];
+	/** The main clearing's x relative to its parent unit's main, then absolute once placed. */
+	x: number;
+}
+
+/** Per relative row, the leftmost and rightmost reserved extent, relative to the subtree's main clearing. */
+interface Contour {
+	left: number[];
+	right: number[];
+}
+
+function clearingRadiusOf(node: LayoutTreeNode, hasParent: boolean): number {
+	return Math.max(
 		estimatedClearingRadius(
 			Math.max(node.weight, 0),
-			node.children.length + (parent ? 1 : 0),
+			node.children.length + (hasParent ? 1 : 0),
 		),
 		(node.minRingRadius ?? 0) + CLEARING_OUTER_MARGIN_PX,
 	);
-	const info: NodeInfo = {
-		node,
-		depth,
-		parent,
-		children: [],
-		clearingRadius,
-		sectorStart: 0,
-		sectorEnd: 0,
+}
+
+function buildUnits(
+	node: LayoutTreeNode,
+	annexes: LayoutTreeNode[],
+	hasParent: boolean,
+	all: PlacedNode[],
+): Unit {
+	const placed = (n: LayoutTreeNode, parented: boolean): PlacedNode => {
+		const radius =
+			clearingRadiusOf(n, parented) * (1 + RING_GROWTH_ALLOWANCE) -
+			CLEARING_OUTER_MARGIN_PX * RING_GROWTH_ALLOWANCE;
+		const p: PlacedNode = {
+			id: n.id,
+			radius,
+			half: radius + CLEARING_GAP_PX / 2 + JITTER_RANGE,
+			jitter: jitter(n.id),
+			row: 0,
+			x: 0,
+			y: 0,
+		};
+		all.push(p);
+		return p;
 	};
-	out.push(info);
-	info.children = node.children.map((child) =>
-		collectInfo(child, depth + 1, info, out),
-	);
-	return info;
-}
-
-/**
- * Distance from the origin for every node: the parent's distance plus
- * parent radius + own radius + the gap + `extra`, so each parent/child pair
- * sits the same edge-to-edge distance apart whatever its siblings or cousins
- * look like. A big cluster on one branch no longer pushes unrelated branches
- * outward the way a shared ring radius did.
- */
-function nodeRadii(
-	rootInfo: NodeInfo,
-	extra: readonly number[],
-): Map<NodeInfo, number> {
-	const radiusOf = new Map<NodeInfo, number>([[rootInfo, 0]]);
-	const walk = (info: NodeInfo): void => {
-		const radius = radiusOf.get(info) ?? 0;
-		for (const child of info.children) {
-			radiusOf.set(
-				child,
-				radius +
-					info.clearingRadius +
-					child.clearingRadius +
-					CLEARING_GAP_PX +
-					(extra[child.depth] ?? 0),
-			);
-			walk(child);
-		}
-	};
-	walk(rootInfo);
-	return radiusOf;
-}
-
-/**
- * A node's own clearing, plus WEDGE_MARGIN_PX, must sit inside its angular
- * wedge. Two nodes in different wedges then never overlap and a path inside
- * one wedge never meets a clearing of another, wherever on the plane each
- * lies: that is what lets nodes sit at different distances from the origin
- * without a shared ring keeping them apart.
- */
-function wedgeAngle(info: NodeInfo, radius: number): number {
-	const half = info.clearingRadius + WEDGE_MARGIN_PX;
-	return 2 * Math.asin(Math.min(1, half / Math.max(radius, half)));
-}
-
-function wedgeRadius(info: NodeInfo, angle: number): number {
-	const half = info.clearingRadius + WEDGE_MARGIN_PX;
-	return angle >= Math.PI ? 0 : half / Math.sin(angle / 2);
-}
-
-/**
- * Angle (radians) a subtree must own so its nodes fit side by side: the node
- * itself on its own radius, or all its children's subtrees together,
- * whichever is wider. The old model measured this as arc length, which
- * implicitly put every leaf descendant on one circle; in angle, a node
- * farther out needs less because the same arc spans fewer radians.
- */
-function angleDemand(
-	info: NodeInfo,
-	radiusOf: Map<NodeInfo, number>,
-	memo: Map<NodeInfo, number>,
-): number {
-	const own = wedgeAngle(info, radiusOf.get(info) ?? 1);
-	let below = 0;
-	for (const child of info.children)
-		below += angleDemand(child, radiusOf, memo);
-	const demand = Math.max(own, below);
-	memo.set(info, demand);
-	return demand;
-}
-
-/**
- * Whether the path from the parent to `child` stays clear of every sibling's
- * clearing, and `child`'s clearing stays clear of every sibling's path, when
- * `child` sits at `radius` and the siblings at their current radii. A child
- * far to the side of a parent that is close in radially is reached by a path
- * that runs along the arc and grazes the siblings between.
- */
-function pathClearOfSiblings(
-	parentX: number,
-	parentY: number,
-	child: NodeInfo,
-	radius: number,
-	siblings: readonly NodeInfo[],
-	radiusOf: Map<NodeInfo, number>,
-): boolean {
-	const at = (info: NodeInfo, r: number) => {
-		const angle = (info.sectorStart + info.sectorEnd) / 2;
-		return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
-	};
-	const grazes = (
-		end: { x: number; y: number },
-		clearing: { x: number; y: number },
-		reach: number,
-	) => {
-		const dx = end.x - parentX;
-		const dy = end.y - parentY;
-		const lengthSq = dx * dx + dy * dy;
-		const t =
-			lengthSq > 0
-				? Math.max(
-						0,
-						Math.min(
-							1,
-							((clearing.x - parentX) * dx + (clearing.y - parentY) * dy) /
-								lengthSq,
-						),
-					)
-				: 0;
-		return (
-			Math.hypot(
-				clearing.x - (parentX + t * dx),
-				clearing.y - (parentY + t * dy),
-			) < reach
+	const main = placed(node, hasParent);
+	const [first, second, ...rest] = annexes;
+	const right = first ? placed(first, true) : undefined;
+	const left = second ? placed(second, true) : undefined;
+	const annexesOf = new Map<string, LayoutTreeNode[]>();
+	for (const child of node.children) {
+		if (child.annexOf === undefined || child.annexOf === node.id) continue;
+		if (!node.children.some((c) => c.id === child.annexOf)) continue;
+		const list = annexesOf.get(child.annexOf) ?? [];
+		list.push(child);
+		annexesOf.set(child.annexOf, list);
+	}
+	const siblingIds = new Set(node.children.map((c) => c.id));
+	const children: Unit[] = rest
+		.map((extra) => buildUnits(extra, [], true, all))
+		.concat(
+			node.children
+				.filter(
+					(c) =>
+						c.annexOf === undefined ||
+						(c.annexOf !== node.id && !siblingIds.has(c.annexOf)),
+				)
+				.map((c) => buildUnits(c, annexesOf.get(c.id) ?? [], true, all)),
 		);
-	};
-	const own = at(child, radius);
-	for (const sibling of siblings) {
-		if (sibling === child) continue;
-		const other = at(sibling, radiusOf.get(sibling) ?? 0);
-		if (grazes(own, other, sibling.clearingRadius + PATH_MARGIN_PX))
-			return false;
-		if (grazes(other, own, child.clearingRadius + PATH_MARGIN_PX)) return false;
-	}
-	return true;
+	return { main, right, left, children: outermostLargest(children), x: 0 };
 }
 
 /**
- * solveRadii() lengthens whole depths until the angle fits, so nodes that sit
- * in roomy wedges are still farther out than they need to be. With the wedges
- * fixed, a node only has to be one step beyond its parent and far enough out
- * that its own wedge, and (one step further in) each descendant's wedge, hold
- * their clearings. The `solved` radius caps the floor: it is always enough, and
- * a larger radius only widens what a wedge can hold. Siblings share a parent,
- * so their radii are then pushed out one at a time until no path grazes a
- * sibling's clearing.
+ * A road to a far child crosses the row above every sibling that stands
+ * between it and the parent, and the bigger those siblings are the steeper
+ * it has to drop to clear them, which pushes the whole row down. So the
+ * widest blocks go to the two ends of the row and the small ones in the
+ * middle, under the parent. Ties keep input order, so it stays deterministic.
  */
-function tighten(
-	rootInfo: NodeInfo,
-	solved: Map<NodeInfo, number>,
-): Map<NodeInfo, number> {
-	const step = (parent: NodeInfo, child: NodeInfo) =>
-		parent.clearingRadius + child.clearingRadius + CLEARING_GAP_PX;
-	const floor = new Map<NodeInfo, number>();
-	const lift = (info: NodeInfo): number => {
-		const arc = info.sectorEnd - info.sectorStart;
-		let min = arc > 0 ? wedgeRadius(info, arc) : 0;
-		for (const child of info.children)
-			min = Math.max(min, lift(child) - step(info, child));
-		floor.set(info, min);
-		return min;
+function outermostLargest(units: Unit[]): Unit[] {
+	const width = (u: Unit) => {
+		const e = unitExtent(u);
+		return e.right - e.left;
 	};
-	lift(rootInfo);
-	const radiusOf = new Map<NodeInfo, number>([[rootInfo, 0]]);
-	const angleOf = (info: NodeInfo) => (info.sectorStart + info.sectorEnd) / 2;
-	const walk = (info: NodeInfo): void => {
-		const radius = radiusOf.get(info) ?? 0;
-		const from = angleOf(info);
-		for (const child of info.children)
-			radiusOf.set(
-				child,
-				Math.max(
-					radius + step(info, child),
-					Math.min(solved.get(child) ?? 0, floor.get(child) ?? 0),
-				),
-			);
-		const px = Math.cos(from) * radius;
-		const py = Math.sin(from) * radius;
-		if (info.children.length > 1) {
-			for (const child of info.children) {
-				const clear = (r: number) =>
-					pathClearOfSiblings(px, py, child, r, info.children, radiusOf);
-				const start = radiusOf.get(child) ?? 0;
-				if (clear(start)) continue;
-				let lo = start;
-				let hi = start * 2 + RING_RADIUS_PER_DEPTH;
-				const limit = start * MAX_PATH_PUSH;
-				while (!clear(hi) && hi < limit) {
-					lo = hi;
-					hi *= 2;
-				}
-				if (!clear(hi)) continue;
-				for (let i = 0; i < 30; i++) {
-					const mid = (lo + hi) / 2;
-					if (clear(mid)) hi = mid;
-					else lo = mid;
-				}
-				radiusOf.set(child, hi);
-			}
-		}
-		for (const child of info.children) walk(child);
+	const ranked = units
+		.map((unit, index) => ({ unit, index, width: width(unit) }))
+		.sort((a, b) => b.width - a.width || a.index - b.index);
+	const left: Unit[] = [];
+	const right: Unit[] = [];
+	ranked.forEach(({ unit }, i) => {
+		if (i % 2 === 0) left.push(unit);
+		else right.unshift(unit);
+	});
+	return [...left, ...right];
+}
+
+function unitExtent(unit: Unit): { left: number; right: number } {
+	const h = unit.main.half;
+	return {
+		left: -h - 2 * (unit.left?.half ?? 0),
+		right: h + 2 * (unit.right?.half ?? 0),
 	};
-	walk(rootInfo);
-	return radiusOf;
 }
 
 /**
- * Opens the rings only where the tree is actually crowded. Start with every
- * edge at the bare minimum gap; while the angle demand overflows a full
- * circle, lengthen the edges into whichever depth buys the most relief per
- * edge lengthened (a ring that holds many nodes is worth opening, a ring of
- * three is not). Ties break toward the shallower depth, so the whole
- * procedure is deterministic. If the step budget runs out, a uniform
- * bisection finishes the job so the result always fits.
+ * Packs subtrees left to right, each pushed just far enough that in every
+ * row they share it clears everything packed before it. This is what lets
+ * neighbouring folders share rows: a short subtree tucks in under a wide
+ * neighbour's shallow rows instead of claiming a column of its own all the
+ * way down. Returns each subtree's offset and the forest's contour.
  */
-function solveRadii(
-	rootInfo: NodeInfo,
-	infos: NodeInfo[],
-): {
-	radiusOf: Map<NodeInfo, number>;
-	demand: Map<NodeInfo, number>;
+function packForest(units: readonly Unit[]): {
+	offsets: number[];
+	contour: Contour;
 } {
-	const maxDepth = infos.reduce((m, i) => Math.max(m, i.depth), 0);
-	const edgesAt = new Array<number>(maxDepth + 1).fill(0);
-	for (const info of infos)
-		edgesAt[info.depth] = (edgesAt[info.depth] ?? 0) + 1;
-	const attempt = (extra: readonly number[]) => {
-		const radiusOf = nodeRadii(rootInfo, extra);
-		const demand = new Map<NodeInfo, number>();
-		let total = 0;
-		for (const child of rootInfo.children)
-			total += angleDemand(child, radiusOf, demand);
-		return { radiusOf, demand, total };
-	};
-	const extra = new Array<number>(maxDepth + 1).fill(0);
-	let current = attempt(extra);
-	for (let step = 0; step < OPEN_STEP_BUDGET; step++) {
-		if (current.total <= Math.PI * 2) return current;
-		let bestDepth = -1;
-		let bestValue = 0;
-		let best = current;
-		for (let depth = 1; depth <= maxDepth; depth++) {
-			extra[depth] = (extra[depth] ?? 0) + OPEN_STEP_PX;
-			const trial = attempt(extra);
-			extra[depth] = (extra[depth] ?? 0) - OPEN_STEP_PX;
-			const value =
-				(current.total - trial.total) /
-				((edgesAt[depth] ?? 1) * (2 * (extra[depth] ?? 0) + OPEN_STEP_PX));
-			if (value > bestValue) {
-				bestValue = value;
-				bestDepth = depth;
-				best = trial;
-			}
+	const contour: Contour = { left: [], right: [] };
+	const offsets: number[] = [];
+	for (const unit of units) {
+		const own = layoutSubtree(unit);
+		let shift = 0;
+		if (offsets.length > 0) {
+			shift = Number.NEGATIVE_INFINITY;
+			const shared = Math.min(own.left.length, contour.right.length);
+			for (let k = 0; k < shared; k++)
+				shift = Math.max(shift, (contour.right[k] ?? 0) - (own.left[k] ?? 0));
+			if (shared === 0) shift = contour.right[0] ?? 0;
 		}
-		if (bestDepth < 0) break;
-		extra[bestDepth] = (extra[bestDepth] ?? 0) + OPEN_STEP_PX;
-		current = best;
+		offsets.push(shift);
+		for (let k = 0; k < own.left.length; k++) {
+			const l = (own.left[k] ?? 0) + shift;
+			const r = (own.right[k] ?? 0) + shift;
+			contour.left[k] = Math.min(contour.left[k] ?? l, l);
+			contour.right[k] = Math.max(contour.right[k] ?? r, r);
+		}
 	}
-	const base = extra.slice();
-	const uniform = (more: number) =>
-		attempt(base.map((e, depth) => (depth === 0 ? 0 : e + more)));
-	let lo = 0;
-	let hi = RING_RADIUS_PER_DEPTH;
-	while (uniform(hi).total > Math.PI * 2) {
-		lo = hi;
-		hi *= 2;
-	}
-	for (let i = 0; i < 40; i++) {
-		const mid = (lo + hi) / 2;
-		if (uniform(mid).total > Math.PI * 2) lo = mid;
-		else hi = mid;
-	}
-	return uniform(hi);
+	return { offsets, contour };
 }
 
-// 2026-09-28 playtest round 2 ("portals are still spaced kind of weirdly"):
-// slices used to be proportional to raw file count, so a one-file directory
-// got a sliver next to a busy sibling and enforceMinimumSeparation() then
-// shoved the crowded ones outward along arbitrary axes. Slicing by the angle
-// each subtree demands gives equal-footprint siblings equal angles; spare
-// angle is shared out in the same proportion.
-function assignSectors(info: NodeInfo, demand: Map<NodeInfo, number>): void {
-	const total = info.children.reduce((sum, c) => sum + (demand.get(c) ?? 0), 0);
-	const span = info.sectorEnd - info.sectorStart;
-	let cursor = info.sectorStart;
-	for (const child of info.children) {
-		const slice = total > 0 ? ((demand.get(child) ?? 0) / total) * span : 0;
-		child.sectorStart = cursor;
-		child.sectorEnd = cursor + slice;
-		cursor += slice;
-		assignSectors(child, demand);
+/** Lays a subtree out below its main clearing (sets each child unit's relative x) and returns its contour. */
+function layoutSubtree(unit: Unit): Contour {
+	const own = unitExtent(unit);
+	if (unit.children.length === 0)
+		return { left: [own.left], right: [own.right] };
+	const { offsets, contour } = packForest(unit.children);
+	const center = ((offsets[0] ?? 0) + (offsets[offsets.length - 1] ?? 0)) / 2;
+	unit.children.forEach((child, i) => {
+		child.x = (offsets[i] ?? 0) - center;
+	});
+	return {
+		left: [own.left, ...contour.left.map((v) => v - center)],
+		right: [own.right, ...contour.right.map((v) => v - center)],
+	};
+}
+
+function forestWidth(units: readonly Unit[]): number {
+	if (units.length === 0) return 0;
+	const { contour } = packForest(units);
+	let width = 0;
+	for (let k = 0; k < contour.left.length; k++)
+		width = Math.max(width, (contour.right[k] ?? 0) - (contour.left[k] ?? 0));
+	return width;
+}
+
+function placeUnit(
+	unit: Unit,
+	x: number,
+	row: number,
+	direction: number,
+): void {
+	unit.x = x;
+	unit.main.x = x;
+	unit.main.row = row;
+	if (unit.right) {
+		unit.right.x = x + unit.main.half + unit.right.half;
+		unit.right.row = row;
+	}
+	if (unit.left) {
+		unit.left.x = x - unit.main.half - unit.left.half;
+		unit.left.row = row;
+	}
+	for (const child of unit.children)
+		placeUnit(child, x + child.x, row + direction, direction);
+}
+
+interface Edge {
+	a: PlacedNode;
+	b: PlacedNode;
+}
+
+function edgesOf(unit: Unit, out: Edge[]): Edge[] {
+	if (unit.right) out.push({ a: unit.main, b: unit.right });
+	if (unit.left) out.push({ a: unit.main, b: unit.left });
+	for (const child of unit.children) {
+		out.push({ a: unit.main, b: child.main });
+		edgesOf(child, out);
+	}
+	return out;
+}
+
+const px = (n: PlacedNode) => n.x + n.jitter.x;
+const py = (n: PlacedNode) => n.y + n.jitter.y;
+
+function segmentDistance(w: PlacedNode, e: Edge): number {
+	const at = (n: PlacedNode) => ({ x: px(n), y: py(n) });
+	const a = at(e.a);
+	const b = at(e.b);
+	const p = at(w);
+	const dx = b.x - a.x;
+	const dy = b.y - a.y;
+	const lengthSq = dx * dx + dy * dy;
+	const t =
+		lengthSq > 0
+			? Math.max(
+					0,
+					Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq),
+				)
+			: 0;
+	return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * Sets each row's height, nearest the root first, one half at a time. A row
+ * goes no closer than keeps every clearing in it clear of every clearing
+ * already placed (only clearings that share some width need the vertical
+ * room), then steps outward until no road into it, or along it, passes
+ * within PATH_MARGIN_PX of a clearing it does not join, and no road already
+ * placed passes that close to one of its clearings.
+ */
+function placeRows(
+	rows: PlacedNode[][],
+	direction: number,
+	placed: PlacedNode[],
+	edges: Edge[],
+): void {
+	const placedEdges = edges.filter(
+		(e) => placed.includes(e.a) && placed.includes(e.b),
+	);
+	let previous = 0;
+	for (const row of rows) {
+		let start = previous + MIN_ROW_STEP_PX;
+		for (const b of row) {
+			for (const a of placed) {
+				const need = a.radius + b.radius + CLEARING_GAP_PX + 2 * JITTER_RANGE;
+				const dx = Math.abs(a.x - b.x);
+				if (dx >= need) continue;
+				start = Math.max(
+					start,
+					direction * a.y + Math.sqrt(need * need - dx * dx),
+				);
+			}
+		}
+		const inRow = new Set(row);
+		const incoming = edges.filter(
+			(e) =>
+				(inRow.has(e.a) || inRow.has(e.b)) &&
+				(inRow.has(e.a) || placed.includes(e.a)) &&
+				(inRow.has(e.b) || placed.includes(e.b)),
+		);
+		const candidates = [...placed, ...row];
+		const clear = () =>
+			incoming.every((e) =>
+				candidates.every(
+					(w) =>
+						w === e.a ||
+						w === e.b ||
+						segmentDistance(w, e) >= w.radius + PATH_MARGIN_PX,
+				),
+			) &&
+			placedEdges.every((e) =>
+				row.every((w) => segmentDistance(w, e) >= w.radius + PATH_MARGIN_PX),
+			);
+		const clearAt = (value: number) => {
+			for (const n of row) n.y = direction * value;
+			return clear();
+		};
+		let y = start;
+		if (!clearAt(y)) {
+			// Moving a row outward only takes its clearings further from roads
+			// already laid and makes the roads into it steeper, so the clear
+			// heights form one run: double out to a clear one, then bisect.
+			let lo = y;
+			let hi = y + ROW_STEP_PX;
+			for (let i = 0; i < ROW_DOUBLINGS && !clearAt(hi); i++) {
+				lo = hi;
+				hi = y + (hi - y) * 2;
+			}
+			while (hi - lo > ROW_STEP_PX) {
+				const mid = (lo + hi) / 2;
+				if (clearAt(mid)) hi = mid;
+				else lo = mid;
+			}
+			y = hi;
+			clearAt(y);
+		}
+		previous = y;
+		placed.push(...row);
+		placedEdges.push(...incoming);
 	}
 }
 
@@ -497,42 +492,82 @@ function enforceMinimumSeparation(
 	}
 }
 
-/** Pure: identical tree in -> identical positions out, every time. */
+/**
+ * Folders at the same depth line up in shared rows (owner ruling 2026-12-21,
+ * replacing the 2026-11-17 wedge layout). The root's subtrees are split into
+ * two halves, one growing down from the root and one up, so the world stays
+ * roughly as wide as it is tall; inside a half, each row is packed left to
+ * right and every parent sits centred over its children.
+ *
+ * Pure: identical tree in -> identical positions out, every time.
+ */
 export function computeLayout(
 	root: LayoutTreeNode,
 ): Map<string, LayoutPosition> {
-	const infos: NodeInfo[] = [];
-	const rootInfo = collectInfo(root, 0, undefined, infos);
-	const infoOf = new Map(infos.map((i) => [i.node, i]));
-	const { radiusOf: solved, demand } = solveRadii(rootInfo, infos);
-	rootInfo.sectorStart = 0;
-	rootInfo.sectorEnd = Math.PI * 2;
-	assignSectors(rootInfo, demand);
-	const radiusOf = tighten(rootInfo, solved);
+	const all: PlacedNode[] = [];
+	const rootAnnexes = root.children.filter((c) => c.annexOf === root.id);
+	const rootUnit = buildUnits(root, rootAnnexes, false, all);
+	rootUnit.main.jitter = { x: 0, y: 0 };
+	const units = rootUnit.children;
 
+	let split = 0;
+	let best = Number.POSITIVE_INFINITY;
+	if (units.length > 1) {
+		for (let k = 0; k <= units.length; k++) {
+			const width = Math.max(
+				forestWidth(units.slice(0, k)),
+				forestWidth(units.slice(k)),
+			);
+			if (width < best - 1e-6) {
+				best = width;
+				split = k;
+			}
+		}
+	}
+	const halves: [Unit[], number][] = [
+		[units.slice(split), 1],
+		[units.slice(0, split), -1],
+	];
+
+	placeUnit({ ...rootUnit, children: [] }, 0, 0, 1);
+	const edges = edgesOf(rootUnit, []);
+	const placed = [rootUnit.main, rootUnit.right, rootUnit.left].filter(
+		(n): n is PlacedNode => n !== undefined,
+	);
+	for (const [half, direction] of halves) {
+		if (half.length === 0) continue;
+		const { offsets } = packForest(half);
+		const center = ((offsets[0] ?? 0) + (offsets[offsets.length - 1] ?? 0)) / 2;
+		half.forEach((unit, i) => {
+			placeUnit(unit, (offsets[i] ?? 0) - center, direction, direction);
+		});
+		const byRow = new Map<number, PlacedNode[]>();
+		const collect = (unit: Unit) => {
+			for (const n of [unit.main, unit.left, unit.right]) {
+				if (!n) continue;
+				const list = byRow.get(n.row) ?? [];
+				list.push(n);
+				byRow.set(n.row, list);
+			}
+			for (const child of unit.children) collect(child);
+		};
+		for (const unit of half) collect(unit);
+		const rows = [...byRow.entries()]
+			.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))
+			.map(([, list]) => list);
+		placeRows(rows, direction, placed, edges);
+	}
+
+	const byId = new Map(all.map((n) => [n.id, n]));
 	const out = new Map<string, LayoutPosition>();
 	const requiredGap = new Map<string, number>();
-	// Preorder (root first, children in input order) so Map iteration order
-	// matches the old recursive placement — the snapshot records it.
+	// Preorder (root first, children in input order), so Map iteration order
+	// follows the tree whatever the rows look like.
 	const visit = (node: LayoutTreeNode): void => {
-		const info = infoOf.get(node);
-		if (!info) return;
-		requiredGap.set(node.id, info.clearingRadius);
-		if (info.depth === 0) {
-			out.set(node.id, { x: 0, y: 0 });
-		} else {
-			const radius = radiusOf.get(info) ?? info.depth * RING_RADIUS_PER_DEPTH;
-			// Math.cos/Math.sin determinism is scoped to a single JS engine: V8
-			// gives byte-identical output run to run (what our snapshot/byte-
-			// stability tests rely on), but a different engine's last-ulp trig
-			// rounding could disagree. Not a concern until worlds are compared
-			// or hashed across engines.
-			const j = jitter(node.id);
-			const angle = (info.sectorStart + info.sectorEnd) / 2;
-			out.set(node.id, {
-				x: Math.cos(angle) * radius + j.x,
-				y: Math.sin(angle) * radius + j.y,
-			});
+		const n = byId.get(node.id);
+		if (n) {
+			requiredGap.set(node.id, n.radius);
+			out.set(node.id, { x: px(n), y: py(n) });
 		}
 		for (const child of node.children) visit(child);
 	};

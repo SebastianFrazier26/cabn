@@ -8,7 +8,12 @@ import type { CommitChanges, RepoCommit } from "../systems/git/types.js";
 import { previewDockOpen } from "../systems/portalFx.js";
 import { activeFocusOwner, classifyFocus } from "../systems/uiFocus.js";
 import { LAYER_FALLBACK_COLOR } from "../systems/worldLayer.js";
-import { mapProjection, type WorldMapSummary } from "../systems/worldMap.js";
+import {
+	mapProjection,
+	mapScale,
+	placeMapLabels,
+	type WorldMapSummary,
+} from "../systems/worldMap.js";
 import { LoadingFallback } from "./LoadingOverlay.js";
 import { useCabnStore } from "./useCabnStore.js";
 import { useLoadingWhile } from "./useLoadingWhile.js";
@@ -330,6 +335,30 @@ function MapDrawing({
 		() => mapProjection(map, width, height),
 		[map, width, height],
 	);
+	const scale = useMemo(
+		() => mapScale(map, width, height),
+		[map, width, height],
+	);
+	// Clearings are drawn to scale when the scene gave their size: a fixed dot
+	// was ~3x a real clearing on a big world, so neighbours looked stacked.
+	const drawn = useMemo(
+		() =>
+			map.clusters.map((c) => ({
+				...c,
+				center: project(c.pos),
+				r:
+					c.radius !== undefined
+						? Math.max(large ? 5 : 2, c.radius * scale)
+						: large
+							? 24
+							: 9,
+			})),
+		[map, project, scale, large],
+	);
+	const labels = useMemo(
+		() => (large ? new Map(placeMapLabels(drawn).map((l) => [l.id, l])) : null),
+		[drawn, large],
+	);
 	const pos = project(player);
 	return (
 		<svg
@@ -358,14 +387,15 @@ function MapDrawing({
 					/>
 				);
 			})}
-			{map.clusters.map((c) => {
-				const p = project(c.pos);
+			{drawn.map((c) => {
+				const p = c.center;
+				const label = labels?.get(c.id);
 				return (
 					<g key={c.id}>
 						<circle
 							cx={p.x}
 							cy={p.y}
-							r={large ? 24 : 9}
+							r={c.r}
 							fill={
 								visited.includes(c.id) ? baseInk.visited : baseInk.unvisited
 							}
@@ -377,10 +407,10 @@ function MapDrawing({
 							{c.label}
 							{visited.includes(c.id) ? " (visited)" : " (unvisited)"}
 						</title>
-						{large && (
+						{label && (
 							<text
-								x={p.x}
-								y={p.y - 28}
+								x={label.x}
+								y={label.y}
 								textAnchor="middle"
 								fill="#f4ead2"
 								fontSize={12}

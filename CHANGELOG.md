@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026-12-21 — World layout: shared rows, road gaps in arch rings, a readable map
+
+Owner rulings c2-map and c2-roads (decision sheet round two).
+
+- **Folders at the same depth line up in shared rows.** `computeLayout`
+  (`packages/converter/src/layout.ts`) no longer gives every subtree a wedge of a circle around the
+  root. The root's folders are split into two halves, one growing down from the root and one up;
+  inside a half each depth is one row, packed left to right so a short subtree tucks in under a
+  wide neighbour's shallow rows, with each parent centred over its children and the biggest blocks
+  at the ends of a row. Overflow shards (`tests (2)`, `tests (3)`) stand beside their folder in its
+  row, so their trails cross nothing (`LayoutTreeNode.annexOf`, set by `cluster.ts`). A row sits
+  as close to the root as keeps its clearings off every clearing already placed and every road
+  `PATH_MARGIN_PX` (80px) off every clearing it does not join. Rows space clearings for two of the
+  engine's 6% ring-growth steps, because in rows a clearing's roads leave it unevenly. Deterministic
+  as before. This supersedes the 2026-11-17 wedge layout's placement (its sizing helpers stay).
+  - Measured on the sebastianfrazier.com trees: cabn's own world, parent-to-child gap median
+    2,287 -> 1,662px, 90th percentile 6,817 -> 4,373px, bounds 30,509 x 26,714 -> 38,171 x 17,930px.
+    In the engine, overlapping clearings went to 0 in every world (cabn had 2, loosy-goose 1,
+    SaViMAE 3). Small worlds spread out: median gap fansent 60 -> 415px, loosy-goose 361 -> 1,076px,
+    SaViMAE 154 -> 845px, the demo's sample world 305 -> 521px.
+  - Layout of a 1,500-cluster tree: 3.9s, down from 6.6s.
+- **Arch rings leave a gap where another clearing's road passes.** A ring already reserved gates
+  for its own clearing's roads; a road between two other clearings could still run under its
+  arches (cabn's `engine/tests` -> `tests (3)` trail across `tests (2)`, the same in SafeAscent's
+  `backend/tests`). `layoutPortalRingWithRoads` (`systems/portalRing.ts`) adds gates wherever a
+  base road crosses or skims a ring, one per square crossing and more along a slanting one, and
+  only ever grows the ring until its gates match its radius. Layer roads are left to the layer.
+- **The map draws clearings to scale.** Every clearing was a fixed 24px dot (9px on the minimap),
+  about three times its real size on cabn's world, so neighbours drew on top of each other: the
+  "tangle". The scene now passes each clearing's ground radius to `summarizeWorldMap`, the map
+  draws it to scale (at least 5px, 2px on the minimap) and fits whole clearings in its bounds, and
+  `placeMapLabels` drops a name that would overlap one already placed, biggest clearings and the
+  root first. Dropped names are still in each clearing's tooltip and the file list.
+
 ## 2026-12-21 — Clearing edges and props: two cosmetic world fixes
 
 - **A clearing's rim is one outline, not a chain of boxes.** Each blob-lite ground edge tile

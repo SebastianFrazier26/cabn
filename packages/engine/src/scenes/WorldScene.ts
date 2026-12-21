@@ -199,8 +199,9 @@ import {
 	urlArchClickAction,
 } from "../systems/portalFx.js";
 import {
-	layoutPortalRing,
+	layoutPortalRingWithRoads,
 	type PortalRingSizes,
+	type ThroughRoad,
 } from "../systems/portalRing.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
@@ -755,6 +756,9 @@ export class WorldScene extends Phaser.Scene {
 					this.manifest,
 					this.portalWorldPos,
 					this.layerSeam?.layer ?? null,
+					new Map(
+						this.manifest.clusters.map((c) => [c.id, this.groundRadius(c)]),
+					),
 				),
 			);
 		this.publishVisitedClusters();
@@ -2175,9 +2179,11 @@ export class WorldScene extends Phaser.Scene {
 			const ringIds = hero
 				? cluster.portalIds.filter((id) => id !== hero)
 				: cluster.portalIds;
-			const ring = layoutPortalRing(
+			const ring = layoutPortalRingWithRoads(
 				ringIds.length,
 				pathAngles,
+				cluster.pos,
+				this.throughRoads(cluster.id),
 				hero
 					? {
 							...PORTAL_RING_SIZES,
@@ -3449,6 +3455,19 @@ export class WorldScene extends Phaser.Scene {
 		this.portalsInRange = new Set();
 		this.petOpenPending = null;
 		this.layerPathBake = null;
+	}
+
+	/** Base roads that neither start nor end at this cluster, as straight segments; a layer's roads bend around rings that are not laid out yet, so they are left to the layer. */
+	private throughRoads(clusterId: string): ThroughRoad[] {
+		const roads: ThroughRoad[] = [];
+		for (const path of this.manifest.paths) {
+			if (path.from === clusterId || path.to === clusterId) continue;
+			if (this.layerSeam?.isLayerPath(path)) continue;
+			const from = this.clustersById.get(path.from);
+			const to = this.clustersById.get(path.to);
+			if (from && to) roads.push({ from: from.pos, to: to.pos });
+		}
+		return roads;
 	}
 
 	private ringPaths(clusterId: string): WorldPath[] {

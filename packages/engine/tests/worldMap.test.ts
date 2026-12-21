@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createCabnStore } from "../src/bridge/store.js";
 import {
 	mapProjection,
+	mapScale,
+	placeMapLabels,
 	summarizeWorldMap,
 	type WorldMapSummary,
 } from "../src/systems/worldMap.js";
@@ -14,6 +16,60 @@ const empty: WorldMapSummary = {
 	portals: [],
 	monsters: [],
 };
+
+// 2026-12-21 owner ruling c2-map: on cabn's own world every clearing was a
+// fixed 24px dot, about three times its real size at that scale, so
+// neighbours drew on top of each other and their names ran together.
+describe("world map: clearings to scale, labels that do not collide", () => {
+	it("fits whole clearings, not just their centres, and reports the scale", () => {
+		const map = {
+			...empty,
+			clusters: [
+				{ id: "a", label: "a", pos: { x: -500, y: 0 }, radius: 400 },
+				{ id: "b", label: "b", pos: { x: 500, y: 0 }, radius: 400 },
+			],
+		};
+		const scale = mapScale(map, 720, 400);
+		const project = mapProjection(map, 720, 400);
+		const left = project({ x: -900, y: 0 });
+		const right = project({ x: 900, y: 0 });
+		expect(left.x).toBeGreaterThanOrEqual(16);
+		expect(right.x).toBeLessThanOrEqual(704);
+		expect(right.x - left.x).toBeCloseTo(1800 * scale);
+	});
+
+	it("passes each clearing's radius through the summary when the scene has it", () => {
+		const manifest = {
+			meta: { name: "R" },
+			clusters: [
+				{ id: "a", label: "A", pos: { x: 0, y: 0 } },
+				{ id: "b", label: "B", pos: { x: 900, y: 0 } },
+			],
+			paths: [],
+			portals: [],
+			monsters: [],
+		} as unknown as WorldManifest;
+		const map = summarizeWorldMap(
+			manifest,
+			new Map(),
+			null,
+			new Map([["a", 300]]),
+		);
+		expect(map.clusters[0]?.radius).toBe(300);
+		expect(map.clusters[1]).not.toHaveProperty("radius");
+	});
+
+	it("drops a label that would overlap one already placed, biggest clearings first", () => {
+		const labels = placeMapLabels([
+			{ id: "small", label: "sources", center: { x: 104, y: 100 }, r: 6 },
+			{ id: "big", label: "systems", center: { x: 100, y: 100 }, r: 6.5 },
+			{ id: "root", label: "root", center: { x: 300, y: 100 }, r: 5 },
+			{ id: "far", label: "far", center: { x: 100, y: 200 }, r: 6 },
+		]);
+		expect(labels.map((l) => l.id).sort()).toEqual(["big", "far", "root"]);
+		expect(labels.find((l) => l.id === "big")?.y).toBeCloseTo(100 - 6.5 - 4);
+	});
+});
 
 describe("world map geometry", () => {
 	it("projects an empty world without NaN and keeps remote players at the edge", () => {

@@ -1,6 +1,6 @@
 # @cabn/converter
 
-Turns a directory or zipfile into a validated [cabn](https://github.com/SebastianFrazier26/cabn) world bundle: a directory walk with ignores/caps, file classification, a deterministic radial layout, cluster/annex splitting, a minisearch index, and error annotation into monster spawns.
+Turns a directory or zipfile into a validated [cabn](https://github.com/SebastianFrazier26/cabn) world bundle: a directory walk with ignores/caps, file classification, a deterministic layout (folders at the same depth in shared rows), cluster/annex splitting, a minisearch index, and error annotation into monster spawns.
 
 ## Install
 

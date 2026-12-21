@@ -30,8 +30,8 @@ exports[`convert (DirSource) > full bundle snapshot for mini-python 1`] = `
         "pkg/__init__.py",
       ],
       "pos": {
-        "x": -598.2885883932464,
-        "y": -45.28537289695733,
+        "x": 41.802766593173146,
+        "y": 720.9492027170957,
       },
     },
     {
@@ -44,8 +44,8 @@ exports[`convert (DirSource) > full bundle snapshot for mini-python 1`] = `
         "pkg/sub/helper.py",
       ],
       "pos": {
-        "x": -39.132859082892466,
-        "y": 1234.7438900358975,
+        "x": -420.73285908289256,
+        "y": 1458.8944782041813,
       },
     },
     {
@@ -58,8 +58,8 @@ exports[`convert (DirSource) > full bundle snapshot for mini-python 1`] = `
         "pkg/utils/strings.py",
       ],
       "pos": {
-        "x": 44.73067651502766,
-        "y": -1254.9170037545264,
+        "x": 426.3306765150279,
+        "y": 1369.2335844137574,
       },
     },
   ],

@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import {
+	CLEARING_GAP_PX,
 	computeLayout,
 	type LayoutPosition,
 	type LayoutTreeNode,
 	portalRingBaseRadius,
 } from "../src/layout.js";
+
+// Jitter is +/-60px in each axis.
+const JITTER_BAND = 120;
 
 function sampleTree(): LayoutTreeNode {
 	return {
@@ -36,31 +42,20 @@ describe("computeLayout", () => {
 		expect([...a.entries()]).toEqual([...b.entries()]);
 	});
 
-	// Jitter is +/-60px in each axis, so distance from a ring can move by up to
-	// ~85px (sqrt(60^2+60^2)).
-	const JITTER_BAND = 85;
-
-	test("depth-1 nodes share one ring, never inside the 600px minimum", () => {
+	test("folders at the same depth share a row, one row on from their parent", () => {
 		const positions = computeLayout(sampleTree());
-		const radii = ["root--src", "root--docs"].map((id) => {
+		const y = (id: string) => {
 			const pos = positions.get(id);
 			if (!pos) throw new Error(`expected a position for ${id}`);
-			return Math.hypot(pos.x, pos.y);
-		});
-		for (const r of radii) expect(r).toBeGreaterThan(600 - JITTER_BAND);
-		expect(Math.abs((radii[0] ?? 0) - (radii[1] ?? 0))).toBeLessThan(
-			JITTER_BAND * 2,
+			return pos.y;
+		};
+		const [a, b] = [y("root--src--utils"), y("root--src--api")];
+		expect(Math.abs(a - b)).toBeLessThan(JITTER_BAND);
+		expect(Math.abs(a)).toBeGreaterThan(
+			Math.abs(y("root--src")) + 600 - JITTER_BAND,
 		);
-	});
-
-	test("depth-2 nodes sit at least a full ring step further out", () => {
-		const positions = computeLayout(sampleTree());
-		const pos = positions.get("root--src--utils");
-		const parent = positions.get("root--src");
-		if (!pos || !parent) throw new Error("expected positions");
-		expect(Math.hypot(pos.x, pos.y)).toBeGreaterThan(
-			Math.hypot(parent.x, parent.y) + 600 - JITTER_BAND * 2,
-		);
+		expect(Math.sign(a)).toBe(Math.sign(y("root--src")));
+		expect(Math.abs(y("root--src"))).toBeGreaterThan(600 - JITTER_BAND);
 	});
 
 	test("matches a recorded snapshot for a fixed tree", () => {
@@ -216,32 +211,33 @@ function pointToSegment(
 }
 
 describe("computeLayout: even, path-clear spacing (playtest round 2)", () => {
-	test("spreads equal-footprint siblings at even angles", () => {
-		const positions = computeLayout(demoTree());
-		const angles = demoTree()
-			.children.map((c) => {
-				const p = positions.get(c.id);
-				if (!p) throw new Error(`missing ${c.id}`);
-				return (Math.atan2(p.y, p.x) + Math.PI * 2) % (Math.PI * 2);
-			})
-			.sort((a, b) => a - b);
-		const gaps = angles.map((a, i) => {
-			const next = angles[(i + 1) % angles.length] ?? 0;
-			return (next - a + Math.PI * 2) % (Math.PI * 2);
-		});
-		const even = (Math.PI * 2) / angles.length;
-		// +/-60px jitter at an ~800px ring is worth ~+/-4deg per node.
-		for (const gap of gaps) expect(Math.abs(gap - even)).toBeLessThan(0.16);
-	});
-
-	test("keeps every depth-1 cluster on the same ring instead of shoving some outward", () => {
-		const positions = computeLayout(demoTree());
-		const radii = demoTree().children.map((c) => {
+	test("lines siblings up in rows packed side by side, the parent centred over its child", () => {
+		const tree = demoTree();
+		const positions = computeLayout(tree);
+		const placed = tree.children.map((c) => {
 			const p = positions.get(c.id);
 			if (!p) throw new Error(`missing ${c.id}`);
-			return Math.hypot(p.x, p.y);
+			return { ...p, r: clearingRadius(c, true) };
 		});
-		expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(170);
+		for (const half of [-1, 1]) {
+			const row = placed
+				.filter((p) => Math.sign(p.y) === half)
+				.sort((a, b) => a.x - b.x);
+			expect(row.length).toBeGreaterThan(1);
+			for (let i = 1; i < row.length; i++) {
+				const a = row[i - 1];
+				const b = row[i];
+				if (!a || !b) continue;
+				expect(Math.abs(a.y - b.y)).toBeLessThan(JITTER_BAND);
+				const edgeGap = b.x - a.x - a.r - b.r;
+				expect(edgeGap).toBeGreaterThan(60);
+				expect(edgeGap).toBeLessThan(500);
+			}
+		}
+		const src = positions.get("src");
+		const routes = positions.get("src--routes");
+		if (!src || !routes) throw new Error("missing src");
+		expect(Math.abs(src.x - routes.x)).toBeLessThan(JITTER_BAND);
 	});
 
 	test("no path runs through a third cluster's clearing", () => {
@@ -275,7 +271,8 @@ describe("computeLayout: even, path-clear spacing (playtest round 2)", () => {
 	});
 });
 
-// 2026-11-17: parent/child edge gaps on big worlds had grown to thousands of
+// 2026-11-17 (wedge layout, superseded 2026-12-21 by shared rows; the
+// bounds below still hold): parent/child edge gaps on big worlds had grown to thousands of
 // px (every depth sat on one shared ring sized by the tree's total leaf
 // width and its biggest clearing). Nodes now sit as close to their parent as
 // their own wedge of the circle allows.
@@ -451,5 +448,153 @@ describe("computeLayout: large trees stay clear and compact", () => {
 		// Both were over 1,000px when "small" shared the big cluster's ring.
 		expect(rootToSmall).toBeLessThan(300);
 		expect(smallToKid).toBeLessThan(300);
+	});
+});
+
+// 2026-12-21 owner ruling c2-map: folders at the same level line up in
+// shared rows. Checked on the real trees of cabn's own world (107 clusters,
+// the one that read as a tangle) and loosy-goose's (21, with a hero site),
+// as built for sebastianfrazier.com on 2026-12-21.
+describe("computeLayout: real worlds in shared rows", () => {
+	const load = (name: string): LayoutTreeNode =>
+		JSON.parse(
+			readFileSync(
+				fileURLToPath(new URL(`fixtures/layout/${name}.json`, import.meta.url)),
+				"utf8",
+			),
+		) as LayoutTreeNode;
+
+	interface Real {
+		tree: LayoutTreeNode;
+		positions: Map<string, LayoutPosition>;
+		radius: Map<string, number>;
+		depth: Map<string, number>;
+		/** Every road the world draws: vines to children, trails to annexes. */
+		roads: [string, string][];
+		vines: [string, string][];
+	}
+
+	function real(name: string): Real {
+		const tree = load(name);
+		const radius = new Map<string, number>();
+		const depth = new Map<string, number>();
+		const roads: [string, string][] = [];
+		const vines: [string, string][] = [];
+		const walk = (
+			node: LayoutTreeNode,
+			parent: string | undefined,
+			d: number,
+		) => {
+			radius.set(
+				node.id,
+				Math.max(
+					clearingRadius(node, parent !== undefined),
+					(node.minRingRadius ?? 0) + 90,
+				),
+			);
+			depth.set(node.id, d);
+			if (parent) {
+				const from = node.annexOf ?? parent;
+				roads.push([from, node.id]);
+				if (!node.annexOf) vines.push([parent, node.id]);
+			}
+			for (const child of node.children) walk(child, node.id, d + 1);
+		};
+		walk(tree, undefined, 0);
+		return {
+			tree,
+			positions: computeLayout(tree),
+			radius,
+			depth,
+			roads,
+			vines,
+		};
+	}
+
+	const at = (m: Real, id: string) => {
+		const p = m.positions.get(id);
+		if (!p) throw new Error(`missing ${id}`);
+		return p;
+	};
+
+	describe.each(["cabn-world", "loosy-goose-world"])("%s", (name) => {
+		const m = real(name);
+
+		test("places every cluster, the root at the origin", () => {
+			expect(m.positions.size).toBe(m.radius.size);
+			expect(m.positions.get(m.tree.id)).toEqual({ x: 0, y: 0 });
+		});
+
+		test("no two clearings overlap, with the visible gap between them", () => {
+			const ids = [...m.positions.keys()];
+			for (let i = 0; i < ids.length; i++)
+				for (let j = i + 1; j < ids.length; j++) {
+					const a = at(m, ids[i] ?? "");
+					const b = at(m, ids[j] ?? "");
+					expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+						(m.radius.get(ids[i] ?? "") ?? 0) +
+							(m.radius.get(ids[j] ?? "") ?? 0) +
+							CLEARING_GAP_PX,
+					);
+				}
+		});
+
+		test("no road, trails to annexes included, runs through a third clearing", () => {
+			for (const [from, to] of m.roads)
+				for (const [id, p] of m.positions) {
+					if (id === from || id === to) continue;
+					expect(pointToSegment(p, at(m, from), at(m, to))).toBeGreaterThan(
+						(m.radius.get(id) ?? 0) + 60,
+					);
+				}
+		});
+
+		test("same-depth folders on one side of the root share one row", () => {
+			const rows = new Map<string, number[]>();
+			for (const [id, p] of m.positions) {
+				if (id === m.tree.id) continue;
+				const key = `${m.depth.get(id)}:${Math.sign(p.y)}`;
+				rows.set(key, [...(rows.get(key) ?? []), p.y]);
+			}
+			for (const ys of rows.values())
+				expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(JITTER_BAND);
+			for (const [parent, child] of m.vines) {
+				if (parent === m.tree.id) continue;
+				const a = at(m, parent);
+				const b = at(m, child);
+				expect(Math.sign(b.y)).toBe(Math.sign(a.y));
+				expect(Math.abs(b.y)).toBeGreaterThan(Math.abs(a.y));
+			}
+		});
+
+		test("is deterministic", () => {
+			expect([...computeLayout(load(name)).entries()]).toEqual([
+				...m.positions.entries(),
+			]);
+		});
+	});
+
+	test("cabn's world is tighter than the wedge layout it replaced", () => {
+		const m = real("cabn-world");
+		const sorted = m.vines
+			.map(([from, to]) => {
+				const a = at(m, from);
+				const b = at(m, to);
+				return (
+					Math.hypot(a.x - b.x, a.y - b.y) -
+					(m.radius.get(from) ?? 0) -
+					(m.radius.get(to) ?? 0)
+				);
+			})
+			.sort((a, b) => a - b);
+		// Wedge layout on the same tree: median 2,287px, 90th percentile
+		// 6,817px, bounds 30,509 x 26,714px.
+		expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThan(2000);
+		expect(sorted[Math.floor(sorted.length * 0.9)]).toBeLessThan(5000);
+		const xs = [...m.positions.values()].map((p) => p.x);
+		const ys = [...m.positions.values()].map((p) => p.y);
+		const area =
+			(Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+		expect(area).toBeLessThan(30509 * 26714);
 	});
 });
