@@ -11,7 +11,7 @@
 // game ever requests, and tests/serve/bundled-assets.test.ts walks its
 // exports to fail the build if this list falls behind. The shadow realm's art
 // is not here: it ships separately as @cabn/shadow-art (owner-only, ~14MB).
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,46 +28,46 @@ export const ORIGINALS = [
 ];
 
 export const PLACEHOLDERS = [
-	"character_idle_soft.png",
-	"character_idle_back_soft.png",
-	"portal_arch_soft.png",
-	"portal_arch_strip_soft.png",
-	"ghost_soft.png",
-	"wizard_tower_soft.png",
-	"bonfire_frame0_soft.png",
-	"bonfire_frame1_soft.png",
-	"bonfire_frame2_soft.png",
-	"bonfire_frame3_soft.png",
-	"rot_sprite_idle0_soft.png",
-	"rot_sprite_idle1_soft.png",
-	"warded_mimic_idle0_soft.png",
-	"warded_mimic_idle1_soft.png",
-	"gremlin_idle0_soft.png",
-	"gremlin_idle1_soft.png",
-	"ouroboros_idle0_soft.png",
-	"ouroboros_idle1_soft.png",
-	"will_o_wisp_idle0_soft.png",
-	"will_o_wisp_idle1_soft.png",
-	"npc_guide_strip_soft.png",
-	"npc_guide_bubble_soft.png",
-	"npc_guide_portrait_soft.png",
-	"prop_seyn_sign_soft.png",
-	"ui_icon_sign_soft.png",
-	"ui_icon_owner_soft.png",
-	"imp_idle0_soft.png",
-	"imp_idle1_soft.png",
-	"magpie_idle0_soft.png",
-	"magpie_idle1_soft.png",
-	"skeleton_idle0_soft.png",
-	"skeleton_idle1_soft.png",
-	"bramble_idle0_soft.png",
-	"bramble_idle1_soft.png",
-	"shade_idle0_soft.png",
-	"shade_idle1_soft.png",
+	"character_idle_soft.webp",
+	"character_idle_back_soft.webp",
+	"portal_arch_soft.webp",
+	"portal_arch_strip_soft.webp",
+	"ghost_soft.webp",
+	"wizard_tower_soft.webp",
+	"bonfire_frame0_soft.webp",
+	"bonfire_frame1_soft.webp",
+	"bonfire_frame2_soft.webp",
+	"bonfire_frame3_soft.webp",
+	"rot_sprite_idle0_soft.webp",
+	"rot_sprite_idle1_soft.webp",
+	"warded_mimic_idle0_soft.webp",
+	"warded_mimic_idle1_soft.webp",
+	"gremlin_idle0_soft.webp",
+	"gremlin_idle1_soft.webp",
+	"ouroboros_idle0_soft.webp",
+	"ouroboros_idle1_soft.webp",
+	"will_o_wisp_idle0_soft.webp",
+	"will_o_wisp_idle1_soft.webp",
+	"npc_guide_strip_soft.webp",
+	"npc_guide_bubble_soft.webp",
+	"npc_guide_portrait_soft.webp",
+	"prop_seyn_sign_soft.webp",
+	"ui_icon_sign_soft.webp",
+	"ui_icon_owner_soft.webp",
+	"imp_idle0_soft.webp",
+	"imp_idle1_soft.webp",
+	"magpie_idle0_soft.webp",
+	"magpie_idle1_soft.webp",
+	"skeleton_idle0_soft.webp",
+	"skeleton_idle1_soft.webp",
+	"bramble_idle0_soft.webp",
+	"bramble_idle1_soft.webp",
+	"shade_idle0_soft.webp",
+	"shade_idle1_soft.webp",
 	// AI pets (assetPaths.ts petStripPath/petPortraitPath, pets/providers.ts species).
 	...["cat", "ferret", "bird", "llama", "owl", "whale"].flatMap((species) => [
-		`pet_${species}_strip_soft.png`,
-		`pet_${species}_portrait_soft.png`,
+		`pet_${species}_strip_soft.webp`,
+		`pet_${species}_portrait_soft.webp`,
 	]),
 	// Battle frames (assetPaths.ts BATTLE_FX_MONSTER_SPECIES): hit + 3 defeat.
 	...[
@@ -83,17 +83,17 @@ export const PLACEHOLDERS = [
 		"bramble",
 		"shade",
 	].flatMap((slug) => [
-		`${slug}_hit_soft.png`,
-		`${slug}_defeat0_soft.png`,
-		`${slug}_defeat1_soft.png`,
-		`${slug}_defeat2_soft.png`,
+		`${slug}_hit_soft.webp`,
+		`${slug}_defeat0_soft.webp`,
+		`${slug}_defeat1_soft.webp`,
+		`${slug}_defeat2_soft.webp`,
 	]),
-	"portal_arch_variants_soft.png",
+	"portal_arch_variants_soft.webp",
 	// World art (assetPaths.ts WORLD_ART_BIOMES, DECAL_SHEET_PATH,
 	// PATH_STAMP_COUNT, PROP_NAMES, CASTLE_KEEP/WORLD_FOUNTAIN/SHELF_CABIN).
-	...["meadow", "grove", "glade"].map((biome) => `${biome}_tiles_soft.png`),
-	"decals_soft.png",
-	...[0, 1, 2].map((i) => `path_stamp_${i}_soft.png`),
+	...["meadow", "grove", "glade"].map((biome) => `${biome}_tiles_soft.webp`),
+	"decals_soft.webp",
+	...[0, 1, 2].map((i) => `path_stamp_${i}_soft.webp`),
 	...[
 		"fence",
 		"hedge",
@@ -112,13 +112,13 @@ export const PLACEHOLDERS = [
 		"world_fountain_strip",
 		"world_fountain_gem",
 		"shelf_cabin",
-	].map((name) => `prop_${name}_soft.png`),
-	"fx_spark.png",
+	].map((name) => `prop_${name}_soft.webp`),
+	"fx_spark.webp",
 	// React UI art (assetPaths.ts UI_ICON_NAMES, UI_TOOL_ICON_NAMES,
 	// UI_SCREEN_NAMES, UI_SPARKLE_COLORS) — ToolHotbar, SpellbookToolbar, the
 	// tool screens; ui_icon_sign is listed above with the signpost.
 	...["spyglass", "orb", "bag", "quill", "wand", "key"].map(
-		(name) => `ui_icon_${name}_soft.png`,
+		(name) => `ui_icon_${name}_soft.webp`,
 	),
 	...[
 		"find",
@@ -131,11 +131,11 @@ export const PLACEHOLDERS = [
 		"fold",
 		"unfold",
 		"save",
-	].map((name) => `ui_tool_${name}_soft.png`),
+	].map((name) => `ui_tool_${name}_soft.webp`),
 	...["orb", "spyglass", "satchel", "satchel_flap"].map(
-		(name) => `ui_screen_${name}_soft.png`,
+		(name) => `ui_screen_${name}_soft.webp`,
 	),
-	...["cyan", "gold", "violet"].map((color) => `ui_sparkle_${color}@8x.png`),
+	...["cyan", "gold", "violet"].map((color) => `ui_sparkle_${color}@8x.webp`),
 	// Atmosphere (assetPaths.ts atmosphereAssetEntries).
 	...[
 		"pine",
@@ -155,20 +155,20 @@ export const PLACEHOLDERS = [
 		"windmill_sails",
 		"pond",
 		"waymarker",
-	].map((name) => `scenery_${name}_soft.png`),
+	].map((name) => `scenery_${name}_soft.webp`),
 	...["castle", "watchtower", "village", "hill", "treeline"].flatMap(
 		(piece) => [
-			`skyline_${piece}_day_soft.png`,
-			`skyline_${piece}_night_soft.png`,
+			`skyline_${piece}_day_soft.webp`,
+			`skyline_${piece}_night_soft.webp`,
 		],
 	),
-	"sky_day.png",
-	"sky_night.png",
-	"sky_moon_soft.png",
-	"sky_star_soft.png",
-	"path_edge_disc_soft.png",
-	"path_bed_disc_soft.png",
-	...[0, 1, 2, 3].map((i) => `path_cobble_${i}_soft.png`),
+	"sky_day.webp",
+	"sky_night.webp",
+	"sky_moon_soft.webp",
+	"sky_star_soft.webp",
+	"path_edge_disc_soft.webp",
+	"path_bed_disc_soft.webp",
+	...[0, 1, 2, 3].map((i) => `path_cobble_${i}_soft.webp`),
 ];
 
 async function copyInto(subdir, files) {
@@ -189,6 +189,9 @@ async function copyInto(subdir, files) {
 }
 
 async function main() {
+	// Cleared first so a rename (the 2026-12-21 PNG -> WebP switch) can't leave
+	// the old files in dist/ for a host to copy along.
+	await rm(outDir, { recursive: true, force: true });
 	await copyInto("originals", ORIGINALS);
 	await copyInto("placeholders", PLACEHOLDERS);
 	console.log(

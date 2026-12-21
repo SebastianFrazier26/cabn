@@ -22,11 +22,11 @@ describe("assetUrl", () => {
 	test("rewrites the canonical /assets prefix to the configured base", () => {
 		setAssetBaseUrl("https://cdn.example.org/cabn/v1/");
 		expect(assetUrl(propPath("well"))).toBe(
-			"https://cdn.example.org/cabn/v1/placeholders/prop_well_soft.png",
+			"https://cdn.example.org/cabn/v1/placeholders/prop_well_soft.webp",
 		);
 		setAssetBaseUrl("/static/cabn");
 		expect(assetUrl(uiIconPath("orb"))).toBe(
-			"/static/cabn/placeholders/ui_icon_orb_soft.png",
+			"/static/cabn/placeholders/ui_icon_orb_soft.webp",
 		);
 	});
 

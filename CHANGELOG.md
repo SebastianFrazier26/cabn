@@ -15,6 +15,25 @@
   addresses), `tests/markdownImage.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts` (off by
   default).
 
+## 2026-12-21 — Rust, Go, YAML, TOML and shell are coloured too
+
+- **Five more languages in the file view and the spellbook.** Rust, Go, YAML, TOML and shell files
+  (`.rs`, `.go`, `.yaml`/`.yml`, `.toml`, `.sh`/`.bash`/`.zsh` and shebang scripts) now get the same
+  colour roles as TypeScript or Python, on the parchment page, in the spellbook and in arch previews.
+  They use `@codemirror/legacy-modes` (same maintainer as CodeMirror), pinned at 6.5.4: one package,
+  one 2-5 KB file per mode, each fetched only when a file of that language is opened. No new
+  transitive package (6.5.5 adds `@codemirror/streamparser` and needs `@codemirror/language` 6.13;
+  its mode files are byte-identical to 6.5.4's). The rejected alternative, `@codemirror/lang-rust`,
+  `lang-go` and `lang-yaml`, would add six packages and still leave TOML and shell uncoloured. The
+  4.5:1 contrast test on `PARCHMENT_SYNTAX` is unchanged: no new colours were added.
+
+## 2026-12-21 — Lighter worlds on phones, and a monster count that reads as a game
+
+- **Sprites ship as lossless WebP.** Every runtime sprite under `/assets/placeholders/` is now a `.webp` (the 178 files `@cabn/cli` bundles): 20.7 MB of PNG becomes 8.7 MB, and each decodes to exactly the same RGBA as its PNG, so nothing on screen changes. The PNGs stay the source art. `pnpm -F @cabn/asset-pipeline runtime-webp` makes the WebPs (part of `generate`; a no-op when they already match) and `tools/asset-pipeline/tests/runtime-webp.test.ts` fails if a PNG changed without its WebP. Hosts that copy `@cabn/cli`'s `dist/assets` get the new files as before; a host serving its own copy of the old `.png` names must switch to the `.webp` names. `dist/assets` is now cleared before the copy, so old PNGs don't linger there.
+- **Battle frames load after the world is up.** The 44 hit and defeat frames (a third of the sprite bytes) are no longer in the preload every visitor waits for; they load 2.5 s after the first world or shelf appears. A fight before they arrive uses the tween-only hit and defeat the engine already had for missing art.
+- **The minimap no longer redraws every frame while you stand still.** WorldScene pushes the player position every frame; the store now ignores an unchanged position, so the map SVG and every store selector stop rerunning 60 times a second when nobody moves.
+- **"347 bugs remain in this world" is now "347 monsters roam this world"** (zero: "Every monster here is defeated!"); the victory toast says "Every monster in this world is defeated." instead of "All bugs fixed in this world.", with a hover note that monsters are spots cabn's code checks flagged. On a portfolio page the old line read as a count of real defects in the project.
+- Measured on the portfolio site's `/play?world=cabn` with local Lighthouse 13.9.1 mobile settings (median of 5): 18.3 MB -> 5.7 MB transferred, images 16.8 MB -> 4.2 MB, speed index 8.9 s -> 5.5 s, time to interactive 27.9 s -> 23.2 s. Total blocking time did not move (~0.8 s); see the PR notes for what still runs on the main thread.
 ## 2026-12-21 — Markdown files get a rendered preview
 
 - **Preview / Source toggle in the file view.** A markdown file opens on its page as before (the
@@ -45,11 +64,12 @@
   it). Parsing uses the Lezer parsers the spellbook already loads (lazily, per language); edits
   reparse only around the change. Each line draws one text object per colour, all on the same
   monospace grid, so caret and click columns are unchanged. Markdown keeps its enchanted rendering.
-  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook; files over
-  400,000 characters also stay plain, and so does any line over 2,000 characters (a minified
-  bundle's one huge line took seconds to colour and was redone on every edit to it). Each line's
-  colour runs are worked out once per parse, so moving the caret does not recompute them.
-  `@lezer/common` (already installed through CodeMirror) is now a direct, pinned dependency of `@cabn/engine`; no new package was added.
+  Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook (superseded
+  for Rust, Go, YAML, TOML and shell by the entry above); files over 400,000 characters also stay
+  plain, and so does any line over 2,000 characters (a minified bundle's one huge line took seconds
+  to colour and was redone on every edit to it). Each line's colour runs are worked out once per
+  parse, so moving the caret does not recompute them. `@lezer/common` (already installed through
+  CodeMirror) is now a direct, pinned dependency of `@cabn/engine`; no new package was added.
 - **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
   metrics probe, and Courier New's underscore sits below it, so `random_drop` drew as `random drop`.
   File-view text now has 4px of bottom padding.
