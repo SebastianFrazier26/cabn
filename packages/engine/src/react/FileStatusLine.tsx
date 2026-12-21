@@ -26,6 +26,11 @@ export function FileStatusLine({
 	const buffer = useCabnStore(store, (s) => s.activeFileState);
 	const dirty = useCabnStore(store, isActiveFileDirty);
 	const prompt = useCabnStore(store, (s) => s.fileLeavePrompt);
+	const markdown = useCabnStore(
+		store,
+		(s) =>
+			s.portals.find((p) => p.id === s.activePortalId)?.kind === "markdown",
+	);
 	const saveRef = useRef<HTMLButtonElement>(null);
 	const promptRef = useRef<HTMLDivElement>(null);
 	useFocusTrap(promptRef, prompt);
@@ -91,7 +96,7 @@ export function FileStatusLine({
 					{selected > 0 ? ` (${selected} selected)` : ""}
 				</span>
 				<span style={{ opacity: 0.75, fontSize: 11 }}>
-					{fileCaretHints(isMac)}
+					{fileCaretHints(isMac, markdown)}
 				</span>
 			</div>
 			{prompt && (

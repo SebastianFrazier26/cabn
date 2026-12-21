@@ -35,9 +35,16 @@ const GENERATED = join(
 	"generated",
 );
 
-/** A PNG's width and height, straight from its IHDR chunk. */
+/**
+ * A PNG's width and height, straight from its IHDR chunk. Normal sprites are
+ * served as WebP; their PNG source sits beside them with the same pixels
+ * (tools/asset-pipeline's runtime-webp test).
+ */
 function pngSize(assetPath: string): [number, number] {
-	const file = join(GENERATED, assetPath.replace(/^\/assets\//, ""));
+	const file = join(
+		GENERATED,
+		assetPath.replace(/^\/assets\//, "").replace(/\.webp$/, ".png"),
+	);
 	const data = readFileSync(file);
 	return [data.readUInt32BE(16), data.readUInt32BE(20)];
 }

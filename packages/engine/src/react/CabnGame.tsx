@@ -15,6 +15,7 @@ import { FileStatusLine } from "./FileStatusLine.js";
 import { GuideDialog } from "./GuideDialog.js";
 import { LayerSaveNotice } from "./LayerSaveNotice.js";
 import { LoadingOverlay } from "./LoadingOverlay.js";
+import { MarkdownPreview } from "./MarkdownPreview.js";
 import { MonsterCounter } from "./MonsterCounter.js";
 import { OrbSearch } from "./OrbSearch.js";
 import { Pensieve } from "./Pensieve.js";
@@ -162,6 +163,7 @@ export function CabnGame(props: CabnGameProps): React.ReactElement {
 					<PortalLivePage store={handle.store} bus={handle.bus} />
 					<FileOverlay store={handle.store} />
 					<FileStatusLine store={handle.store} bus={handle.bus} />
+					<MarkdownPreview store={handle.store} />
 					<PortalPreviewDock store={handle.store} bus={handle.bus} />
 					<ShelfWorldCard store={handle.store} />
 					<ToolHotbar store={handle.store} bus={handle.bus} owner={owner} />

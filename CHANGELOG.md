@@ -12,6 +12,32 @@
   `lang-go` and `lang-yaml`, would add six packages and still leave TOML and shell uncoloured. The
   4.5:1 contrast test on `PARCHMENT_SYNTAX` is unchanged: no new colours were added.
 
+## 2026-12-21 — Lighter worlds on phones, and a monster count that reads as a game
+
+- **Sprites ship as lossless WebP.** Every runtime sprite under `/assets/placeholders/` is now a `.webp` (the 178 files `@cabn/cli` bundles): 20.7 MB of PNG becomes 8.7 MB, and each decodes to exactly the same RGBA as its PNG, so nothing on screen changes. The PNGs stay the source art. `pnpm -F @cabn/asset-pipeline runtime-webp` makes the WebPs (part of `generate`; a no-op when they already match) and `tools/asset-pipeline/tests/runtime-webp.test.ts` fails if a PNG changed without its WebP. Hosts that copy `@cabn/cli`'s `dist/assets` get the new files as before; a host serving its own copy of the old `.png` names must switch to the `.webp` names. `dist/assets` is now cleared before the copy, so old PNGs don't linger there.
+- **Battle frames load after the world is up.** The 44 hit and defeat frames (a third of the sprite bytes) are no longer in the preload every visitor waits for; they load 2.5 s after the first world or shelf appears. A fight before they arrive uses the tween-only hit and defeat the engine already had for missing art.
+- **The minimap no longer redraws every frame while you stand still.** WorldScene pushes the player position every frame; the store now ignores an unchanged position, so the map SVG and every store selector stop rerunning 60 times a second when nobody moves.
+- **"347 bugs remain in this world" is now "347 monsters roam this world"** (zero: "Every monster here is defeated!"); the victory toast says "Every monster in this world is defeated." instead of "All bugs fixed in this world.", with a hover note that monsters are spots cabn's code checks flagged. On a portfolio page the old line read as a count of real defects in the project.
+- Measured on the portfolio site's `/play?world=cabn` with local Lighthouse 13.9.1 mobile settings (median of 5): 18.3 MB -> 5.7 MB transferred, images 16.8 MB -> 4.2 MB, speed index 8.9 s -> 5.5 s, time to interactive 27.9 s -> 23.2 s. Total blocking time did not move (~0.8 s); see the PR notes for what still runs on the main thread.
+## 2026-12-21 — Markdown files get a rendered preview
+
+- **Preview / Source toggle in the file view.** A markdown file opens on its page as before (the
+  line-by-line enchanted view); the new Preview button, or Alt/Option+P (taken only in markdown
+  files, so Option+P still types π elsewhere on a Mac), shows it fully rendered: headings,
+  paragraphs, emphasis, strikethrough, nested and task lists, quotes, GFM tables, fenced and
+  indented code, rules, reference links. Esc or the Source button goes back to the page; the
+  preview renders the current buffer, unsaved edits included. Wren's Tools page has the new key.
+- **Safe for files from any repository.** The markdown is parsed with `@lezer/markdown` (CommonMark
+  + GFM; the parser the spellbook already used through `@codemirror/lang-markdown`) into a plain
+  data tree (`systems/markdownRender.ts`), which React renders as elements. There is no HTML string
+  and no `dangerouslySetInnerHTML`, so raw HTML (`<script>`, `<img onerror>`, ...) shows as inert
+  text. Only absolute http(s) links get an `href` (the existing `safeHref`); they open in a new tab
+  with `rel="noopener noreferrer"` and no referrer. `javascript:`, `data:`, relative and `//host`
+  links, and links carrying a user name or password, render as plain text. Images are not loaded;
+  the preview shows `[image: alt]`. Output is capped at 2,000 blocks, counting each list item and
+  table row as one, and nesting at 12 levels. `@lezer/markdown` and `@lezer/common` become
+  direct, pinned dependencies of `@cabn/engine` (both were already installed); no new package.
+  Tests: `tests/markdownRender.test.ts`, `apps/demo/e2e/markdown-preview.spec.ts`.
 ## 2026-12-21 — The file view colours code, and shows underscores again
 
 - **Syntax highlighting on the parchment page.** Opening a TypeScript, JavaScript, Python, JSON, CSS

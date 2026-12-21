@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { setAssetBaseUrl } from "./assetPaths.js";
 import { createCabnBus } from "./bridge/events.js";
 import { createCabnStore } from "./bridge/store.js";
+import { BATTLE_FX_DEFER_MS, loadBattleFx } from "./render/battleFx.js";
 import { attachKeyboardFocusGate } from "./render/keyboardFocusGate.js";
 import type { BootSceneData } from "./scenes/BootScene.js";
 import { BootScene, HISTORY_REGISTRY_KEY } from "./scenes/BootScene.js";
@@ -113,11 +114,21 @@ export function createCabnGame(
 	);
 	// After the SceneManager's own READY handler, which is what instantiates
 	// the scenes; their event emitters then live as long as the game.
+	let battleFxTimer: ReturnType<typeof setTimeout> | null = null;
+	let destroyed = false;
+	const scheduleBattleFx = (): void => {
+		if (battleFxTimer !== null) return;
+		battleFxTimer = setTimeout(
+			() => void loadBattleFx(game, undefined, () => !destroyed),
+			BATTLE_FX_DEFER_MS,
+		);
+	};
 	game.events.once(Phaser.Core.Events.READY, () => {
 		for (const key of ["world", "shelf"]) {
-			game.scene
-				.getScene(key)
-				?.events.on(Phaser.Scenes.Events.CREATE, () => sceneLoading.settled());
+			game.scene.getScene(key)?.events.on(Phaser.Scenes.Events.CREATE, () => {
+				sceneLoading.settled();
+				scheduleBattleFx();
+			});
 		}
 	});
 
@@ -130,6 +141,8 @@ export function createCabnGame(
 		() => store.getState().loading.active || store.getState().loading.visible,
 	);
 	game.events.once(Phaser.Core.Events.DESTROY, () => {
+		destroyed = true;
+		if (battleFxTimer !== null) clearTimeout(battleFxTimer);
 		detachKeyboardFocusGate();
 		detachSceneLoading();
 		clearInterval(timeOfDayInterval);

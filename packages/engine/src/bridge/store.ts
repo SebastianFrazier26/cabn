@@ -126,6 +126,8 @@ export interface CabnState {
 	activeFileSavedDoc: Text | null;
 	/** True while the "unsaved changes" prompt for leaving the file view is up. */
 	fileLeavePrompt: boolean;
+	/** A markdown file shown rendered (react/MarkdownPreview.tsx) instead of as its source page. */
+	markdownPreview: boolean;
 	/** The open portal's resolved preview (same one its arch shows) — lets the file view render media/tables without reaching back into WorldScene. Null outside file mode, or when the caller didn't supply one. */
 	activePortalPreview: DisplayPreview | null;
 	loadedChunks: string[];
@@ -300,6 +302,7 @@ export interface CabnActions {
 	setActivePortalContent(content: string): void;
 	/** Every edit or caret move, from either the file view or the spellbook. */
 	setActiveFileState(state: EditorState): void;
+	setMarkdownPreview(open: boolean): void;
 	setFileLeavePrompt(open: boolean): void;
 	/** `initialLine` (an encounter) moves the shared caret to that line first; omitted (the quill), the spellbook opens wherever the file view's caret is. */
 	openEditor(params: {
@@ -394,6 +397,7 @@ const initialState: CabnState = {
 	activeFileState: null,
 	activeFileSavedDoc: null,
 	fileLeavePrompt: false,
+	markdownPreview: false,
 	activePortalPreview: null,
 	loadedChunks: [],
 	playerPos: { x: 0, y: 0 },
@@ -524,6 +528,7 @@ export function createCabnStore(): StoreApi<CabnStore> {
 				activeFileState: buffer,
 				activeFileSavedDoc: buffer?.doc ?? null,
 				fileLeavePrompt: false,
+				markdownPreview: false,
 				activePortalPreview: preview ?? null,
 			});
 		},
@@ -535,10 +540,20 @@ export function createCabnStore(): StoreApi<CabnStore> {
 				activeFileState: null,
 				activeFileSavedDoc: null,
 				fileLeavePrompt: false,
+				markdownPreview: false,
 				activePortalPreview: null,
 			}),
 		setLoadedChunks: (loadedChunks) => set({ loadedChunks }),
-		setPlayerPos: (playerPos) => set({ playerPos }),
+		// WorldScene pushes the position every frame, walking or not; an
+		// unchanged one must not notify, or the minimap SVG and every selector
+		// rerun 60 times a second while the player stands still (2026-12-21
+		// mobile profile: most of the idle main-thread time).
+		setPlayerPos: (playerPos) =>
+			set((s) =>
+				s.playerPos.x === playerPos.x && s.playerPos.y === playerPos.y
+					? s
+					: { playerPos },
+			),
 		setSearchOpen: (searchOpen) => set({ searchOpen }),
 		setSpyglassOpen: (spyglassOpen) => set({ spyglassOpen }),
 		setBagOpen: (bagOpen) => set({ bagOpen }),
@@ -578,6 +593,7 @@ export function createCabnStore(): StoreApi<CabnStore> {
 		},
 		setActiveFileState: (activeFileState) => set({ activeFileState }),
 		setFileLeavePrompt: (fileLeavePrompt) => set({ fileLeavePrompt }),
+		setMarkdownPreview: (markdownPreview) => set({ markdownPreview }),
 		openEditor: ({ initialLine, language }) => {
 			const buffer = get().activeFileState;
 			let activeFileState = buffer;

@@ -19,16 +19,16 @@ describe("monster battle frame assets", () => {
 
 	test("paths share the idle frames' file slug", () => {
 		expect(monsterHitPath("will-o-wisp")).toBe(
-			"/assets/placeholders/will_o_wisp_hit_soft.png",
+			"/assets/placeholders/will_o_wisp_hit_soft.webp",
 		);
 		expect(monsterDefeatPath("rot-sprite", 2)).toBe(
-			"/assets/placeholders/rot_sprite_defeat2_soft.png",
+			"/assets/placeholders/rot_sprite_defeat2_soft.webp",
 		);
 		expect(monsterFramePath("rot-sprite", 0).replace("idle0", "defeat0")).toBe(
 			monsterDefeatPath("rot-sprite", 0),
 		);
 		expect(monsterHitPath("ghost")).toBe(
-			"/assets/placeholders/ghost_hit_soft.png",
+			"/assets/placeholders/ghost_hit_soft.webp",
 		);
 	});
 
