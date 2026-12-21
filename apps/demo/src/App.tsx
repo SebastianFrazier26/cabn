@@ -2,6 +2,7 @@ import { CabnGame, type CabnGameHandle } from "@cabn/engine";
 // Emitted by Vite as a hashed file in this build's own assets — pdf.js's
 // worker is served from the demo's origin, never a CDN.
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { applyE2eLowRes } from "./e2eLowRes";
 
 // build:world (see scripts/build-world.mjs) converts both demo projects and
 // writes a shelf.json listing them here, under public/, so it's served as a
@@ -28,6 +29,13 @@ function exposeTestHookIfRequested(handle: CabnGameHandle | null): void {
 	w.__cabnBus = handle?.bus ?? undefined;
 	// The file-caret e2e reads FileScene's camera to click an exact character.
 	w.__cabnGame = handle?.game ?? undefined;
+	const factor = (window as unknown as { __CABN_E2E_LOWRES?: number })
+		.__CABN_E2E_LOWRES;
+	const game = handle?.game;
+	if (game && factor) {
+		if (game.isBooted) applyE2eLowRes(game, factor);
+		else game.events.once("ready", () => applyE2eLowRes(game, factor));
+	}
 }
 
 export function App(): React.ReactElement {
