@@ -4,8 +4,9 @@
 
 - **`pnpm audit` reports no known vulnerabilities.** It had shown one moderate advisory
   (GHSA-rfgr-cjwv-66j6, a ReDoS in `semver` range parsing, below the CI gate). `semver` is
-  only a transitive development dependency here (`@changesets/cli`, `sharp` in the asset
-  pipeline); the lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
+  only a transitive dependency here: of development tools (`@changesets/cli`, `sharp` in the
+  asset pipeline) and of `fastify` in the private backend, which never parses untrusted version
+  ranges. The lockfile moves it 7.8.5 -> 7.8.6. No published package changes.
 
 ## 2026-11-22 — `@cabn/blog`: a blog that is not a world
 
