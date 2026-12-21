@@ -6,7 +6,21 @@ export interface MonsterCounterProps {
 	store: StoreApi<CabnStore>;
 }
 
-/** Bottom-left HUD readout — hidden entirely for a world with no monsters at all (e.g. notes-vault, see the M6 CHANGELOG) rather than announcing "0 bugs remain" for a place that was never buggy. */
+/**
+ * Reads as a game count, not a defect count: a stranger on a portfolio page
+ * read "347 bugs remain in this world" as 347 real bugs (2026-12-21 site
+ * audit). Monsters are the converter's static-check findings (mostly style
+ * heuristics and unresolved links), and the title says so on hover.
+ */
+export function monsterCounterText(remaining: number): string {
+	if (remaining === 0) return "Every monster here is defeated!";
+	return `${remaining} monster${remaining === 1 ? "" : "s"} roam${remaining === 1 ? "s" : ""} this world`;
+}
+
+export const MONSTER_COUNTER_TITLE =
+	"Monsters are spots cabn's code checks flagged in this world's files. Fix one and save to defeat it.";
+
+/** Bottom-left HUD readout — hidden entirely for a world with no monsters at all (e.g. notes-vault, see the M6 CHANGELOG) rather than announcing "0 monsters" for a place that was never buggy. */
 export function MonsterCounter({
 	store,
 }: MonsterCounterProps): React.ReactElement | null {
@@ -24,6 +38,7 @@ export function MonsterCounter({
 	return (
 		<div
 			className="cabn-panel cabn-hud-pill"
+			title={MONSTER_COUNTER_TITLE}
 			style={{
 				position: "absolute",
 				bottom: 16,
@@ -32,9 +47,7 @@ export function MonsterCounter({
 				fontSize: 12,
 			}}
 		>
-			{remaining === 0
-				? "All bugs fixed in this world!"
-				: `${remaining} bug${remaining === 1 ? "" : "s"} remain in this world`}
+			{monsterCounterText(remaining)}
 		</div>
 	);
 }

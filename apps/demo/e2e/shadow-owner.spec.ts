@@ -730,8 +730,8 @@ test("owner: the toolkit's sudo entry raises the shadow realm, hidden files read
 	// The HUD counts only the realm's own monsters.
 	const realmMonsters = shadow.monsters.length;
 	expect(realmMonsters).toBeGreaterThan(0);
-	await expect(page.getByText(/bugs? remains? in this world/)).toHaveText(
-		`${realmMonsters} bug${realmMonsters === 1 ? "" : "s"} remain in this world`,
+	await expect(page.getByText(/monsters? roams? this world/)).toHaveText(
+		`${realmMonsters} monster${realmMonsters === 1 ? " roams" : "s roam"} this world`,
 	);
 	const hiddenIds = shadow.portals
 		.filter((p) => isHidden(p.id))
@@ -1124,8 +1124,8 @@ test("owner: the toolkit's sudo entry raises the shadow realm, hidden files read
 	expect(offDrawn.spots).toEqual(beforeDrawn.spots);
 	expect(offDrawn.ground).toEqual(beforeDrawn.ground);
 	expect(offDrawn.signs.sort()).toEqual([...beforeDrawn.signs].sort());
-	await expect(page.getByText(/bugs? remains? in this world/)).toHaveText(
-		`${before.monsters.length} bug${before.monsters.length === 1 ? "" : "s"} remain in this world`,
+	await expect(page.getByText(/monsters? roams? this world/)).toHaveText(
+		`${before.monsters.length} monster${before.monsters.length === 1 ? " roams" : "s roam"} this world`,
 	);
 	const petOff = await page.evaluate(async () => {
 		const world = (

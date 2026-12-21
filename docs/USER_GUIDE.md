@@ -130,7 +130,7 @@ A run is a **simulated trace**: cabn reads the code and walks through it without
 
 ## Monsters
 
-Every problem cabn finds in a world's files when it builds the world becomes a monster. A monster hovers near its file's arch in the world and stands beside its line inside the file. The counter in the bottom-left corner shows how many bugs are left in the world you're in.
+Every problem cabn finds in a world's files when it builds the world becomes a monster. A monster hovers near its file's arch in the world and stands beside its line inside the file. The counter in the bottom-left corner shows how many monsters still roam the world you're in.
 
 <!-- BEGIN GENERATED guide:monsters (packages/engine/src/systems/guideContent.ts) -->
 | Monster | Error code | The bug it stands for |
