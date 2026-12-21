@@ -222,7 +222,7 @@ test("a slow world.json shows the loading panel over the held fade, and a fast l
 		await new Promise((r) => setTimeout(r, 900));
 		await route.continue();
 	});
-	await page.route("**/*.png", async (route) => {
+	await page.route("**/*.webp", async (route) => {
 		await new Promise((r) => setTimeout(r, 60));
 		await route.continue();
 	});
@@ -250,7 +250,7 @@ test("a slow world.json shows the loading panel over the held fade, and a fast l
 	await expect(page.getByTestId("loading-overlay")).toBeVisible();
 	await shoot(page, "startup-day");
 	await waitForShelf(page);
-	await page.unroute("**/*.png");
+	await page.unroute("**/*.webp");
 	await page.unroute("**/worlds/shelf.json");
 	await expect(overlay).toBeHidden();
 	await expect(page.getByTestId("cabn-game-root")).toHaveAttribute(

@@ -38,8 +38,8 @@ export const ASSET_KEYS = {
 export const ASSET_PATHS = {
 	[ASSET_KEYS.cabin]: `${ASSET_BASE}/originals/cabin_256.webp`,
 	[ASSET_KEYS.cabinet]: `${ASSET_BASE}/originals/cabinet_256.webp`,
-	[ASSET_KEYS.characterIdle]: `${ASSET_BASE}/placeholders/character_idle_soft.png`,
-	[ASSET_KEYS.portalArchStrip]: `${ASSET_BASE}/placeholders/portal_arch_strip_soft.png`,
+	[ASSET_KEYS.characterIdle]: `${ASSET_BASE}/placeholders/character_idle_soft.webp`,
+	[ASSET_KEYS.portalArchStrip]: `${ASSET_BASE}/placeholders/portal_arch_strip_soft.webp`,
 } as const;
 
 // portal_arch_strip_soft.png is 6 frames of 256x256 laid out horizontally
@@ -52,7 +52,7 @@ export const PORTAL_ARCH_FRAME_COUNT = 6;
 // animated base strip — tools/asset-pipeline's portal-variants.ts. Optional:
 // without it every arch stays the plain generic one.
 export const PORTAL_VARIANT_SHEET_KEY = "portal-arch-variants";
-export const PORTAL_VARIANT_SHEET_PATH = `${ASSET_BASE}/placeholders/portal_arch_variants_soft.png`;
+export const PORTAL_VARIANT_SHEET_PATH = `${ASSET_BASE}/placeholders/portal_arch_variants_soft.webp`;
 
 export const BONFIRE_FRAME_COUNT = 4;
 
@@ -77,7 +77,7 @@ const MONSTER_FILE_SLUG: Record<string, string> = {
 };
 
 export const MONSTER_GHOST_KEY = "monster-ghost";
-export const MONSTER_GHOST_PATH = `${ASSET_BASE}/placeholders/ghost_soft.png`;
+export const MONSTER_GHOST_PATH = `${ASSET_BASE}/placeholders/ghost_soft.webp`;
 
 export function monsterFrameKey(species: string, frame: 0 | 1): string {
 	return `monster-${species}-${frame}`;
@@ -85,7 +85,7 @@ export function monsterFrameKey(species: string, frame: 0 | 1): string {
 
 export function monsterFramePath(species: string, frame: 0 | 1): string {
 	const slug = MONSTER_FILE_SLUG[species] ?? species;
-	return `${ASSET_BASE}/placeholders/${slug}_idle${frame}_soft.png`;
+	return `${ASSET_BASE}/placeholders/${slug}_idle${frame}_soft.webp`;
 }
 
 /** Species with a real two-frame idle animation — everything except ghost. */
@@ -122,7 +122,7 @@ export function monsterHitKey(species: string): string {
 }
 
 export function monsterHitPath(species: string): string {
-	return `${ASSET_BASE}/placeholders/${monsterSlug(species)}_hit_soft.png`;
+	return `${ASSET_BASE}/placeholders/${monsterSlug(species)}_hit_soft.webp`;
 }
 
 export function monsterDefeatKey(species: string, frame: number): string {
@@ -130,7 +130,7 @@ export function monsterDefeatKey(species: string, frame: number): string {
 }
 
 export function monsterDefeatPath(species: string, frame: number): string {
-	return `${ASSET_BASE}/placeholders/${monsterSlug(species)}_defeat${frame}_soft.png`;
+	return `${ASSET_BASE}/placeholders/${monsterSlug(species)}_defeat${frame}_soft.webp`;
 }
 
 function bonfireFrameKey(index: number): string {
@@ -150,10 +150,10 @@ export const OPTIONAL_ASSET_KEYS = {
 } as const;
 
 export const OPTIONAL_ASSET_PATHS = {
-	[OPTIONAL_ASSET_KEYS.wizardTower]: `${ASSET_BASE}/placeholders/wizard_tower_soft.png`,
-	[OPTIONAL_ASSET_KEYS.characterIdleBack]: `${ASSET_BASE}/placeholders/character_idle_back_soft.png`,
+	[OPTIONAL_ASSET_KEYS.wizardTower]: `${ASSET_BASE}/placeholders/wizard_tower_soft.webp`,
+	[OPTIONAL_ASSET_KEYS.characterIdleBack]: `${ASSET_BASE}/placeholders/character_idle_back_soft.webp`,
 	bonfireFrame: (index: number) =>
-		`${ASSET_BASE}/placeholders/bonfire_frame${index}_soft.png`,
+		`${ASSET_BASE}/placeholders/bonfire_frame${index}_soft.webp`,
 } as const;
 
 // M10b batch 1 (world art) — see tools/asset-pipeline/src/gen-world-art.ts,
@@ -174,11 +174,11 @@ export function biomeTileSheetKey(biome: WorldArtBiome): string {
 	return `biome-tiles-${biome}`;
 }
 export function biomeTileSheetPath(biome: WorldArtBiome): string {
-	return `${ASSET_BASE}/placeholders/${biome}_tiles_soft.png`;
+	return `${ASSET_BASE}/placeholders/${biome}_tiles_soft.webp`;
 }
 
 export const DECAL_SHEET_KEY = "world-decals";
-export const DECAL_SHEET_PATH = `${ASSET_BASE}/placeholders/decals_soft.png`;
+export const DECAL_SHEET_PATH = `${ASSET_BASE}/placeholders/decals_soft.webp`;
 export const DECAL_FRAME_SIZE = 24;
 export const DECAL_COUNT = 6;
 
@@ -187,7 +187,7 @@ export function pathStampKey(index: number): string {
 	return `path-stamp-${index}`;
 }
 export function pathStampPath(index: number): string {
-	return `${ASSET_BASE}/placeholders/path_stamp_${index}_soft.png`;
+	return `${ASSET_BASE}/placeholders/path_stamp_${index}_soft.webp`;
 }
 
 // M10b batch 2: "stone-lantern" -> "lamp-post" (upgraded design) and
@@ -215,14 +215,14 @@ export function propKey(name: PropName): string {
 	return `prop-${name}`;
 }
 export function propPath(name: PropName): string {
-	return `${ASSET_BASE}/placeholders/prop_${name.replace(/-/g, "_")}_soft.png`;
+	return `${ASSET_BASE}/placeholders/prop_${name.replace(/-/g, "_")}_soft.webp`;
 }
 
 // The shelf's one-off decorative keep near the tower — not part of the
 // PROP_NAMES scatter pool (see props.ts's castleKeep doc comment), so it
 // gets its own optional key/path pair, same shape as wizardTower/bonfire.
 export const CASTLE_KEEP_KEY = "castle-keep";
-export const CASTLE_KEEP_PATH = `${ASSET_BASE}/placeholders/prop_castle_keep_soft.png`;
+export const CASTLE_KEEP_PATH = `${ASSET_BASE}/placeholders/prop_castle_keep_soft.webp`;
 
 // WorldScene's in-world directory marker (2026-09-28 playtest round 2
 // replaced the procedural curio cabinet with an animated stone fountain —
@@ -231,20 +231,20 @@ export const CASTLE_KEEP_PATH = `${ASSET_BASE}/placeholders/prop_castle_keep_sof
 // scene tints with the world theme. Part of the worldArt bundle: without it
 // WorldScene falls back to the photographic ASSET_KEYS.cabinet.
 export const WORLD_FOUNTAIN_KEY = "world-fountain";
-export const WORLD_FOUNTAIN_PATH = `${ASSET_BASE}/placeholders/prop_world_fountain_strip_soft.png`;
+export const WORLD_FOUNTAIN_PATH = `${ASSET_BASE}/placeholders/prop_world_fountain_strip_soft.webp`;
 export const WORLD_FOUNTAIN_FRAME_WIDTH = 112;
 export const WORLD_FOUNTAIN_FRAME_HEIGHT = 116;
 export const WORLD_FOUNTAIN_FRAME_COUNT = 6;
 export const WORLD_FOUNTAIN_IDLE_ANIM = "world-fountain-idle";
 export const WORLD_FOUNTAIN_GEM_KEY = "world-fountain-gem";
-export const WORLD_FOUNTAIN_GEM_PATH = `${ASSET_BASE}/placeholders/prop_world_fountain_gem_soft.png`;
+export const WORLD_FOUNTAIN_GEM_PATH = `${ASSET_BASE}/placeholders/prop_world_fountain_gem_soft.webp`;
 
 // M10 art-consistency pass: replaces ASSET_KEYS.cabin (the photographic
 // cabin_256.webp) for ShelfScene's per-world cabins — see
 // tools/asset-pipeline's world-art/shelf-cabin.ts. Optional, same fallback
 // shape as WORLD_FOUNTAIN_KEY: ShelfScene keeps the old cabin if this fails.
 export const SHELF_CABIN_KEY = "shelf-cabin";
-export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_soft.png`;
+export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_soft.webp`;
 
 // The guide NPC (tools/asset-pipeline's pixelmaps/guide-npc.ts): three idle
 // frames on the player's own 24x32 grid at soften's cellSize 16, so she's
@@ -253,20 +253,20 @@ export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_sof
 // Phaser texture. Optional: without the strip WorldScene draws a tinted
 // player sprite in her place.
 export const GUIDE_NPC_KEY = "npc-guide";
-export const GUIDE_NPC_PATH = `${ASSET_BASE}/placeholders/npc_guide_strip_soft.png`;
+export const GUIDE_NPC_PATH = `${ASSET_BASE}/placeholders/npc_guide_strip_soft.webp`;
 export const GUIDE_NPC_FRAME_WIDTH = 384;
 export const GUIDE_NPC_FRAME_HEIGHT = 512;
 export const GUIDE_NPC_SCALE = 0.125;
 export const GUIDE_NPC_IDLE_ANIM = "npc-guide-idle";
 export const GUIDE_NPC_BUBBLE_KEY = "npc-guide-bubble";
-export const GUIDE_NPC_BUBBLE_PATH = `${ASSET_BASE}/placeholders/npc_guide_bubble_soft.png`;
-export const GUIDE_NPC_PORTRAIT_PATH = `${ASSET_BASE}/placeholders/npc_guide_portrait_soft.png`;
+export const GUIDE_NPC_BUBBLE_PATH = `${ASSET_BASE}/placeholders/npc_guide_bubble_soft.webp`;
+export const GUIDE_NPC_PORTRAIT_PATH = `${ASSET_BASE}/placeholders/npc_guide_portrait_soft.webp`;
 
 // The .seyn signpost (tools/asset-pipeline's pixelmaps/signpost.ts): the
 // guide NPC's 24x32 grid and density, drawn 48x64 like her.
 // Optional: without it render/signposts.ts draws a small wooden board itself.
 export const SIGNPOST_KEY = "seyn-signpost";
-export const SIGNPOST_PATH = `${ASSET_BASE}/placeholders/prop_seyn_sign_soft.png`;
+export const SIGNPOST_PATH = `${ASSET_BASE}/placeholders/prop_seyn_sign_soft.webp`;
 
 // AI pets (tools/asset-pipeline's pixelmaps/pets.ts): four frames (idle,
 // blink, walk A, walk B) on a 16x16 grid at cellSize 16, drawn at the
@@ -278,10 +278,10 @@ export function petTextureKey(species: string): string {
 	return `pet-${species}`;
 }
 export function petStripPath(species: string): string {
-	return `${ASSET_BASE}/placeholders/pet_${species}_strip_soft.png`;
+	return `${ASSET_BASE}/placeholders/pet_${species}_strip_soft.webp`;
 }
 export function petPortraitPath(species: string): string {
-	return `${ASSET_BASE}/placeholders/pet_${species}_portrait_soft.png`;
+	return `${ASSET_BASE}/placeholders/pet_${species}_portrait_soft.webp`;
 }
 
 // The one shared sprite behind every ambient particle effect (fireflies,
@@ -289,7 +289,7 @@ export function petPortraitPath(species: string): string {
 // dot, not pixel art, so it isn't run through soften() the way everything
 // else in placeholders/ is.
 export const FX_SPARK_KEY = "fx-spark";
-export const FX_SPARK_PATH = `${ASSET_BASE}/placeholders/fx_spark.png`;
+export const FX_SPARK_PATH = `${ASSET_BASE}/placeholders/fx_spark.webp`;
 
 // M10a: the hand-drawn item icons (plus the opener's key, redrawn in the
 // same style by the M10 art-consistency pass) and three sparkle particles from the
@@ -314,7 +314,7 @@ export const UI_ICON_NAMES = [
 export type UiIconName = (typeof UI_ICON_NAMES)[number];
 
 export function uiIconPath(name: UiIconName): string {
-	return `${ASSET_BASE}/placeholders/ui_icon_${name}_soft.png`;
+	return `${ASSET_BASE}/placeholders/ui_icon_${name}_soft.webp`;
 }
 
 // Spellbook toolbar icons (2026-09-28) — tools/asset-pipeline's
@@ -335,7 +335,7 @@ export const UI_TOOL_ICON_NAMES = [
 export type UiToolIconName = (typeof UI_TOOL_ICON_NAMES)[number];
 
 export function uiToolIconPath(name: UiToolIconName): string {
-	return `${ASSET_BASE}/placeholders/ui_tool_${name}_soft.png`;
+	return `${ASSET_BASE}/placeholders/ui_tool_${name}_soft.webp`;
 }
 
 // Art-density pass (2026-09-28): pixel-art frames for the literal tool
@@ -351,14 +351,14 @@ export const UI_SCREEN_NAMES = [
 export type UiScreenName = (typeof UI_SCREEN_NAMES)[number];
 
 export function uiScreenPath(name: UiScreenName): string {
-	return `${ASSET_BASE}/placeholders/ui_screen_${name}_soft.png`;
+	return `${ASSET_BASE}/placeholders/ui_screen_${name}_soft.webp`;
 }
 
 export const UI_SPARKLE_COLORS = ["cyan", "gold", "violet"] as const;
 export type UiSparkleColor = (typeof UI_SPARKLE_COLORS)[number];
 
 export function uiSparklePath(color: UiSparkleColor): string {
-	return `${ASSET_BASE}/placeholders/ui_sparkle_${color}@8x.png`;
+	return `${ASSET_BASE}/placeholders/ui_sparkle_${color}@8x.webp`;
 }
 
 // M10 atmosphere pass (2026-09-28) — edge scenery, horizon skyline, night sky
@@ -391,7 +391,7 @@ export function sceneryKey(name: SceneryName): string {
 	return `scenery-${name}`;
 }
 export function sceneryPath(name: SceneryName): string {
-	return `${ASSET_BASE}/placeholders/scenery_${name.replace(/-/g, "_")}_soft.png`;
+	return `${ASSET_BASE}/placeholders/scenery_${name.replace(/-/g, "_")}_soft.webp`;
 }
 
 export const SKYLINE_PIECES = [
@@ -408,28 +408,28 @@ export function skylineKey(piece: SkylinePiece, variant: SkyVariant): string {
 	return `skyline-${piece}-${variant}`;
 }
 export function skylinePath(piece: SkylinePiece, variant: SkyVariant): string {
-	return `${ASSET_BASE}/placeholders/skyline_${piece}_${variant}_soft.png`;
+	return `${ASSET_BASE}/placeholders/skyline_${piece}_${variant}_soft.webp`;
 }
 
 export const SKY_DAY_KEY = "sky-day";
-export const SKY_DAY_PATH = `${ASSET_BASE}/placeholders/sky_day.png`;
+export const SKY_DAY_PATH = `${ASSET_BASE}/placeholders/sky_day.webp`;
 export const SKY_NIGHT_KEY = "sky-night";
-export const SKY_NIGHT_PATH = `${ASSET_BASE}/placeholders/sky_night.png`;
+export const SKY_NIGHT_PATH = `${ASSET_BASE}/placeholders/sky_night.webp`;
 export const SKY_MOON_KEY = "sky-moon";
-export const SKY_MOON_PATH = `${ASSET_BASE}/placeholders/sky_moon_soft.png`;
+export const SKY_MOON_PATH = `${ASSET_BASE}/placeholders/sky_moon_soft.webp`;
 export const SKY_STAR_KEY = "sky-star";
-export const SKY_STAR_PATH = `${ASSET_BASE}/placeholders/sky_star_soft.png`;
+export const SKY_STAR_PATH = `${ASSET_BASE}/placeholders/sky_star_soft.webp`;
 
 export const PATH_EDGE_DISC_KEY = "path-edge-disc";
-export const PATH_EDGE_DISC_PATH = `${ASSET_BASE}/placeholders/path_edge_disc_soft.png`;
+export const PATH_EDGE_DISC_PATH = `${ASSET_BASE}/placeholders/path_edge_disc_soft.webp`;
 export const PATH_BED_DISC_KEY = "path-bed-disc";
-export const PATH_BED_DISC_PATH = `${ASSET_BASE}/placeholders/path_bed_disc_soft.png`;
+export const PATH_BED_DISC_PATH = `${ASSET_BASE}/placeholders/path_bed_disc_soft.webp`;
 export const PATH_COBBLE_COUNT = 4;
 export function pathCobbleKey(index: number): string {
 	return `path-cobble-${index}`;
 }
 export function pathCobblePath(index: number): string {
-	return `${ASSET_BASE}/placeholders/path_cobble_${index}_soft.png`;
+	return `${ASSET_BASE}/placeholders/path_cobble_${index}_soft.webp`;
 }
 
 /** Every key the atmosphere pass needs, as [key, path] pairs — PreloadScene loads these and derives `atmosphereArt` from them in one place. */

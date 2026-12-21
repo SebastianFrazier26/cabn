@@ -83,7 +83,7 @@ export function VictoryToast({
 				<span>Victory!</span>
 			</div>
 			<p style={{ margin: "6px 0 0", fontSize: 12 }}>
-				All bugs fixed in this world.
+				Every monster in this world is defeated.
 			</p>
 			{CONFETTI_COLORS.map((c, i) => (
 				<div

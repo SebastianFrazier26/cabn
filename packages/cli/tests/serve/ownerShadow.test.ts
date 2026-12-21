@@ -250,7 +250,7 @@ describe("shadow routes exist only with --owner", () => {
 		const spark = await raw(
 			plain.port,
 			"GET",
-			"/assets/placeholders/fx_spark.png",
+			"/assets/placeholders/fx_spark.webp",
 			{
 				host: `127.0.0.1:${plain.port}`,
 			},
