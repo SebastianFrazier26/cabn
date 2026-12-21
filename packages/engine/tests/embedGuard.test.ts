@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { PortalEmbed } from "../src/react/PortalEmbed.js";
 import {
 	canOpenPortalLink,
@@ -12,9 +12,26 @@ import {
 describe("shouldMountEmbed", () => {
 	const allowed = ["https://example.com"];
 
+	const host = "https://cabn.example";
+
 	test("mounts when active and the origin is allowlisted", () => {
+		expect(
+			shouldMountEmbed("https://example.com/page", allowed, true, host),
+		).toBe(true);
+	});
+
+	test("refuses when the page's own origin is unknown (fail-closed)", () => {
+		expect(
+			shouldMountEmbed("https://example.com/page", allowed, true, undefined),
+		).toBe(false);
+		expect(
+			shouldMountEmbed("https://example.com/page", allowed, true, ""),
+		).toBe(false);
+	});
+
+	test("with no window (server render) nothing mounts", () => {
 		expect(shouldMountEmbed("https://example.com/page", allowed, true)).toBe(
-			true,
+			false,
 		);
 	});
 
@@ -90,9 +107,19 @@ describe("PortalEmbed's fallback card", () => {
 		expect(html).not.toContain("href=");
 	});
 
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	test("an allowlisted url still embeds", () => {
+		vi.stubGlobal("window", { location: { origin: "https://cabn.example" } });
 		const html = render("https://example.com/", ["https://example.com"]);
 		expect(html).toContain("<iframe");
+	});
+
+	test("an allowlisted url renders the card, not a frame, when the page origin is unknown", () => {
+		const html = render("https://example.com/", ["https://example.com"]);
+		expect(html).not.toContain("<iframe");
 	});
 });
 
