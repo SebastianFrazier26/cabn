@@ -1185,7 +1185,9 @@ export class FileScene extends Phaser.Scene {
 		// A panel's capture-phase Esc (spyglass/orb/bag) already handled it.
 		if (event.defaultPrevented) return;
 		if (this.store.getState().mode !== "file" || this.exiting) return;
-		const action = fileCaretAction(event, this.isMac);
+		const action = fileCaretAction(event, this.isMac, {
+			markdown: this.file.kind === "markdown",
+		});
 		if (action.kind === "passthrough") return;
 		event.preventDefault();
 		this.applyCaretAction(action);
@@ -1243,6 +1245,9 @@ export class FileScene extends Phaser.Scene {
 					store: this.store,
 					bus: this.bus,
 				});
+				return;
+			case "preview":
+				this.store.getState().setMarkdownPreview(true);
 				return;
 			case "pasteSlot": {
 				const slot = this.store.getState().bagSlots[action.index];

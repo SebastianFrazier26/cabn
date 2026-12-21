@@ -201,6 +201,7 @@ export function guideTopics(style: KeyStyle = "both"): GuideTopic[] {
 				`Bag (${alt}+${toolKey("bag")}): copies the caret's selection, or its whole line, into your bag. Shift+arrows or dragging selects text.`,
 				`Quill (${alt}+${toolKey("quill")}) opens the spellbook on the page's caret and edits. Wand (${alt}+${toolKey("wand")}) runs the current buffer as a gentle, simulated trace.`,
 				`Inside a text file, use ${alt}+${toolKey("spyglass")} for the spyglass and ${alt}+${toolKey("orb")} for the orb. ${alt}+${toolKey("opener")} faces a nearby monster; plain Enter inserts a newline.`,
+				`In a markdown file, ${alt}+P or the Preview button shows it rendered, with links you can open. Esc goes back to the page.`,
 				`On the world owner's own local page, ${OWNER_TOOLKIT_HOTKEY} opens the owner's toolkit: place a sign, commit, switch or create a branch, and whatever else that page offers. Arrows or numbers pick, Enter uses, Esc closes. Visitors never have it.`,
 				"The toolkit's Sudo opens the shadow realm: the world turns to a crimson nether, always in daylight, and only its hidden dotfiles show. Pick Sudo again to come back. Only the owner can go there.",
 				"Click Pet in the top-left corner to summon a pet with your own AI key, or a local Ollama. It answers questions about this world's files and can propose edits you review. Your key stays in this browser.",

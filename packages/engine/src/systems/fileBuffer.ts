@@ -60,10 +60,11 @@ export function saveActiveFile(store: StoreApi<CabnStore>, bus: CabnBus): void {
 }
 
 /** The file view status line's keybind row — Alt/Cmd spelled for the platform. */
-export function fileCaretHints(isMac: boolean): string {
+export function fileCaretHints(isMac: boolean, markdown = false): string {
 	const mod = isMac ? "Cmd" : "Ctrl";
 	const alt = isMac ? "⌥" : "Alt+";
 	return [
+		...(markdown ? [`${alt}P preview`] : []),
 		`${mod}+S save`,
 		`${mod}+Z undo`,
 		`${alt}Enter fight a monster by the caret`,
