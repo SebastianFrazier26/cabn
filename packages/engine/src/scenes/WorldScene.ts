@@ -111,14 +111,14 @@ import {
 import { resolveRelativeUrl } from "../render/resolveUrl.js";
 import { Rift } from "../render/rift.js";
 import {
-	BONFIRE_FALLBACK_SCALE,
 	BONFIRE_RAW_SIZE_PX,
 	BONFIRE_SCALE,
 	CABINET_SCALE,
-	MONSTER_HOVER_SIZE,
 	WORLD_PORTAL_SCALE,
+	worldMonsterPx,
 } from "../render/scale.js";
 import { SignLayer } from "../render/signposts.js";
+import { scaleForSource } from "../render/sourceScale.js";
 import { computeWorldBounds as sharedComputeWorldBounds } from "../render/worldBounds.js";
 import {
 	parseWorldChunkKey,
@@ -334,17 +334,6 @@ const MONSTER_DEPTH = 4;
 const BASE_ARCH_RISE_REACH = PORTAL_ARCH_DISPLAY_SIZE * 0.75;
 /** Reach either side of a path's midpoint for the cross-cluster ouroboros' figure-eight. */
 const PATH_MONSTER_LOOP_PX = 70;
-// MONSTER_HOVER_SIZE was tuned beside the old 96px arch; circling the 2x arch
-// (192px) at those sizes they read as specks, so world monsters get a boost —
-// capped so the already-large ouroboros doesn't swallow the opening.
-const WORLD_MONSTER_SIZE_BOOST = 1.3;
-const WORLD_MONSTER_MAX_PX = 72;
-function worldMonsterPx(drawnSpecies: string, fallbackPx: number): number {
-	return Math.min(
-		(MONSTER_HOVER_SIZE[drawnSpecies] ?? fallbackPx) * WORLD_MONSTER_SIZE_BOOST,
-		WORLD_MONSTER_MAX_PX,
-	);
-}
 const ARCH_OPENING: ArchOpening = {
 	width: PORTAL_ARCH_DISPLAY_SIZE * ARCH_OPENING_WIDTH_RATIO,
 	height: PORTAL_ARCH_DISPLAY_SIZE * ARCH_OPENING_HEIGHT_RATIO,
@@ -2068,12 +2057,20 @@ export class WorldScene extends Phaser.Scene {
 				pos.y,
 				OPTIONAL_ASSET_KEYS.bonfireFrame(0),
 			);
-			sprite.setScale(BONFIRE_SCALE).setDepth(2);
+			sprite
+				.setScale(
+					scaleForSource(
+						sprite.frame.height,
+						BONFIRE_RAW_SIZE_PX,
+						BONFIRE_SCALE,
+					),
+				)
+				.setDepth(2);
 			sprite.play(BONFIRE_IDLE_ANIM);
 			return sprite;
 		}
 		const sprite = this.add.sprite(pos.x, pos.y, ASSET_KEYS.portalArchStrip, 0);
-		sprite.setScale(BONFIRE_FALLBACK_SCALE).setTint(PALETTE.gold).setDepth(2);
+		sprite.setScale(BONFIRE_SCALE).setTint(PALETTE.gold).setDepth(2);
 		return sprite;
 	}
 
@@ -2605,7 +2602,7 @@ export class WorldScene extends Phaser.Scene {
 	private bonfireDisplayWidth(): number {
 		return this.availability.bonfire
 			? BONFIRE_RAW_SIZE_PX * BONFIRE_SCALE
-			: PORTAL_ARCH_FRAME_SIZE * BONFIRE_FALLBACK_SCALE;
+			: PORTAL_ARCH_FRAME_SIZE * BONFIRE_SCALE;
 	}
 
 	/** Hit areas derive from the same size constants the arches/bonfire are drawn with, not from the sprites, so they follow any change to how a portal is drawn. Monsters and cabinets aren't interactable in the world (see drawMonsters) — clicking one just walks there, and clicking an orbiting monster over its arch hits the arch. */

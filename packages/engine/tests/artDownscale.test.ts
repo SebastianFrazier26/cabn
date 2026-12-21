@@ -2,22 +2,27 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { ART_DOWNSCALE, runtimeDownscale } from "../src/artDownscale.js";
+import { runtimeDownscale } from "../src/artDownscale.js";
 import {
+	GUIDE_NPC_FRAME_COUNT,
 	GUIDE_NPC_FRAME_HEIGHT,
-	GUIDE_NPC_FRAME_WIDTH,
 	GUIDE_NPC_SCALE,
+	PET_FRAME_COUNT,
 	PET_FRAME_SIZE,
 	PET_SCALE,
 } from "../src/assetPaths.js";
 import {
 	BONFIRE_RAW_SIZE_PX,
 	BONFIRE_SCALE,
+	MONSTER_FILE_SIZE,
 	MONSTER_HOVER_SIZE,
+	SHELF_CABIN_RAW_HEIGHT_PX,
 	SHELF_CABIN_SCALE,
 	WIZARD_TOWER_RAW_HEIGHT_PX,
 	WIZARD_TOWER_SCALE,
+	worldMonsterPx,
 } from "../src/render/scale.js";
+import { scaleForSource } from "../src/render/sourceScale.js";
 
 const placeholders = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -40,6 +45,8 @@ const larger = (file: string) => {
 
 /** monsterOrbit's perspective scale tops out at 1.08 (systems/monsterOrbit.ts). */
 const MONSTER_MAX_PERSPECTIVE = 1.08;
+/** FileScene's defeat burst grows a monster to 1.5x its file size. */
+const FILE_DEFEAT_BURST = 1.5;
 
 const MONSTER_SLUGS: Record<string, string> = {
 	ghost: "ghost",
@@ -55,19 +62,62 @@ const MONSTER_SLUGS: Record<string, string> = {
 	shade: "shade",
 };
 
+/** A sprite drawn at `sourceScale` of its source art: texels per CSS px, from the served texture's real height. */
+const sourceScaled = (
+	file: string,
+	sourceHeight: number,
+	sourceScale: number,
+) => 1 / scaleForSource(webpSize(file).height, sourceHeight, sourceScale);
+
 /** [file, texels per CSS px at the largest steady on-screen size, rendered by] */
 function cases(): [string, number, "canvas" | "dom"][] {
 	const out: [string, number, "canvas" | "dom"][] = [
 		[
 			"character_idle_soft.webp",
-			1 / (0.125 * ART_DOWNSCALE.character),
+			sourceScaled("character_idle_soft.webp", 512, 0.125),
 			"canvas",
 		],
-		["npc_guide_strip_soft.webp", 1 / GUIDE_NPC_SCALE, "canvas"],
-		["pet_cat_strip_soft.webp", 1 / PET_SCALE, "canvas"],
-		["wizard_tower_soft.webp", 1 / WIZARD_TOWER_SCALE, "canvas"],
-		["prop_shelf_cabin_soft.webp", 1 / SHELF_CABIN_SCALE, "canvas"],
-		["bonfire_frame0_soft.webp", 1 / BONFIRE_SCALE, "canvas"],
+		[
+			"npc_guide_strip_soft.webp",
+			sourceScaled(
+				"npc_guide_strip_soft.webp",
+				GUIDE_NPC_FRAME_HEIGHT,
+				GUIDE_NPC_SCALE,
+			),
+			"canvas",
+		],
+		[
+			"pet_cat_strip_soft.webp",
+			sourceScaled("pet_cat_strip_soft.webp", PET_FRAME_SIZE, PET_SCALE),
+			"canvas",
+		],
+		[
+			"wizard_tower_soft.webp",
+			sourceScaled(
+				"wizard_tower_soft.webp",
+				WIZARD_TOWER_RAW_HEIGHT_PX,
+				WIZARD_TOWER_SCALE,
+			),
+			"canvas",
+		],
+		[
+			"prop_shelf_cabin_soft.webp",
+			sourceScaled(
+				"prop_shelf_cabin_soft.webp",
+				SHELF_CABIN_RAW_HEIGHT_PX,
+				SHELF_CABIN_SCALE,
+			),
+			"canvas",
+		],
+		[
+			"bonfire_frame0_soft.webp",
+			sourceScaled(
+				"bonfire_frame0_soft.webp",
+				BONFIRE_RAW_SIZE_PX,
+				BONFIRE_SCALE,
+			),
+			"canvas",
+		],
 		// The signpost is drawn 48x64 by setDisplaySize.
 		[
 			"prop_seyn_sign_soft.webp",
@@ -93,37 +143,25 @@ function cases(): [string, number, "canvas" | "dom"][] {
 	for (const [species, slug] of Object.entries(MONSTER_SLUGS)) {
 		const file =
 			species === "ghost" ? "ghost_soft.webp" : `${slug}_idle0_soft.webp`;
-		const px = (MONSTER_HOVER_SIZE[species] ?? 0) * MONSTER_MAX_PERSPECTIVE;
+		// Largest of: the world's boosted size with perspective, and the file
+		// view's defeat burst.
+		const px = Math.max(
+			worldMonsterPx(species, 0) * MONSTER_MAX_PERSPECTIVE,
+			(MONSTER_FILE_SIZE[species] ?? 0) * FILE_DEFEAT_BURST,
+		);
+		expect(px).toBeGreaterThan(MONSTER_HOVER_SIZE[species] ?? 0);
 		out.push([file, larger(file) / px, "canvas"]);
 	}
 	return out;
 }
 
 describe("runtime art downscale policy", () => {
-	test("frame-size constants match the shipped strips", () => {
-		expect(webpSize("npc_guide_strip_soft.webp")).toEqual({
-			width: GUIDE_NPC_FRAME_WIDTH * 3,
-			height: GUIDE_NPC_FRAME_HEIGHT,
-		});
-		expect(webpSize("pet_owl_strip_soft.webp")).toEqual({
-			width: PET_FRAME_SIZE * 4,
-			height: PET_FRAME_SIZE,
-		});
-		expect(webpSize("bonfire_frame2_soft.webp").width).toBe(
-			BONFIRE_RAW_SIZE_PX,
-		);
-		expect(webpSize("wizard_tower_soft.webp").height).toBe(
-			WIZARD_TOWER_RAW_HEIGHT_PX,
-		);
-	});
-
-	test("on-screen sizes are what they were before the shrink", () => {
-		expect(GUIDE_NPC_FRAME_HEIGHT * GUIDE_NPC_SCALE).toBe(64);
-		expect(PET_FRAME_SIZE * PET_SCALE).toBe(32);
-		expect(BONFIRE_RAW_SIZE_PX * BONFIRE_SCALE).toBeCloseTo(512 * 0.156);
-		expect(WIZARD_TOWER_RAW_HEIGHT_PX * WIZARD_TOWER_SCALE).toBeCloseTo(
-			1280 * 0.14,
-		);
+	test("strips divide into their frame counts", () => {
+		const guide = webpSize("npc_guide_strip_soft.webp");
+		expect(guide.width % GUIDE_NPC_FRAME_COUNT).toBe(0);
+		expect(guide.width / GUIDE_NPC_FRAME_COUNT / guide.height).toBe(384 / 512);
+		const pet = webpSize("pet_owl_strip_soft.webp");
+		expect(pet.width / PET_FRAME_COUNT).toBe(pet.height);
 	});
 
 	// Canvas: at least 2 texels per CSS px (Phaser draws 1 px per CSS px at any

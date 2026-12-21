@@ -54,9 +54,12 @@ import {
 	CABIN_SCALE,
 	CASTLE_KEEP_TARGET_HEIGHT_PX,
 	fitSpriteToSize,
+	SHELF_CABIN_RAW_HEIGHT_PX,
 	SHELF_CABIN_SCALE,
+	WIZARD_TOWER_RAW_HEIGHT_PX,
 	WIZARD_TOWER_SCALE,
 } from "../render/scale.js";
+import { scaleForSource } from "../render/sourceScale.js";
 import { computeWorldBounds as sharedComputeWorldBounds } from "../render/worldBounds.js";
 import {
 	attachSky,
@@ -359,7 +362,17 @@ export class ShelfScene extends Phaser.Scene {
 			0,
 			available ? OPTIONAL_ASSET_KEYS.wizardTower : ASSET_KEYS.cabinet,
 		);
-		sprite.setScale(available ? WIZARD_TOWER_SCALE : CABIN_SCALE).setDepth(2);
+		sprite
+			.setScale(
+				available
+					? scaleForSource(
+							sprite.frame.height,
+							WIZARD_TOWER_RAW_HEIGHT_PX,
+							WIZARD_TOWER_SCALE,
+						)
+					: CABIN_SCALE,
+			)
+			.setDepth(2);
 		// The tower has no per-world theme of its own; a fixed neutral tint just
 		// distinguishes the cabinet-fallback tower from a regular cabinet.
 		if (!available) sprite.setTint(PALETTE.trail);
@@ -550,7 +563,15 @@ export class ShelfScene extends Phaser.Scene {
 				procedural ? SHELF_CABIN_KEY : ASSET_KEYS.cabin,
 			);
 			sprite
-				.setScale(procedural ? SHELF_CABIN_SCALE : CABIN_SCALE)
+				.setScale(
+					procedural
+						? scaleForSource(
+								this.textures.getFrame(SHELF_CABIN_KEY).height,
+								SHELF_CABIN_RAW_HEIGHT_PX,
+								SHELF_CABIN_SCALE,
+							)
+						: CABIN_SCALE,
+				)
 				.setTint(
 					procedural
 						? subtleTint(theme.tint, SHELF_CABIN_TINT_STRENGTH)

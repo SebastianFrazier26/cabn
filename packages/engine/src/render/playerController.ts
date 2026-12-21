@@ -1,6 +1,6 @@
 import Phaser from "phaser";
-import { ART_DOWNSCALE } from "../artDownscale.js";
 import { type Facing, facingFromVelocity } from "../systems/facing.js";
+import { scaleForSource } from "./sourceScale.js";
 
 /**
  * WorldScene and ShelfScene both drop the player into a physics-backed
@@ -29,9 +29,10 @@ export interface MovementKeys {
 	d: Phaser.Input.Keyboard.Key;
 }
 
-// The 24x32 art is soft-rendered at 16 px per cell and shipped shrunk by
-// ART_DOWNSCALE.character; shown at 2 screen px per cell.
-const CHARACTER_SCALE = 0.125 * ART_DOWNSCALE.character;
+// The 24x32 art is soft-rendered at 16 px per cell (512 px tall) and shown
+// at 2 screen px per cell, whatever size the served copy is.
+const CHARACTER_SOURCE_HEIGHT_PX = 512;
+const CHARACTER_SCALE = 0.125;
 export const DEFAULT_PLAYER_SPEED = 220;
 const PLAYER_DEPTH = 5;
 
@@ -48,7 +49,13 @@ export function createPlayer(
 	physicsBody.setCollideWorldBounds(true);
 
 	const sprite = scene.add.sprite(0, 0, textures.front);
-	sprite.setScale(CHARACTER_SCALE);
+	sprite.setScale(
+		scaleForSource(
+			sprite.frame.height,
+			CHARACTER_SOURCE_HEIGHT_PX,
+			CHARACTER_SCALE,
+		),
+	);
 	body.add(sprite);
 
 	return { body, sprite, walkTime: 0, facing: "front" };

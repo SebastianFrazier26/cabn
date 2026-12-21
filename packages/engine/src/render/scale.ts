@@ -1,5 +1,3 @@
-import { ART_DOWNSCALE } from "../artDownscale.js";
-
 // Shared display scales for WorldScene and ShelfScene — kept in one place so
 // a cabin (or portal arch) reads at the same size on the shelf as it will
 // once you're standing next to the equivalent sprite inside a world.
@@ -22,12 +20,11 @@ export const WORLD_PORTAL_SCALE = PORTAL_SCALE * 2;
 // spawning at its exact center (M10b batch-2 review: "the bonfire is huge
 // and the player stands in it"). Targets 80px tall — a modest campfire
 // slightly smaller than a cabinet (96px), not a landmark.
-// Both bonfire numbers follow ART_DOWNSCALE.bonfire (the shipped frames are
-// smaller than the 512 px source); the fallback arch frame ships at source
-// size, so it keeps the original scale.
-export const BONFIRE_RAW_SIZE_PX = 512 / ART_DOWNSCALE.bonfire;
-export const BONFIRE_SCALE = 0.156 * ART_DOWNSCALE.bonfire;
-export const BONFIRE_FALLBACK_SCALE = 0.156;
+// These scales (and the tower's and cabin's below) are of the source art;
+// the drawing code converts them to the served texture's real size with
+// render/sourceScale.ts, since the served copy may be shrunk (artDownscale.ts).
+export const BONFIRE_RAW_SIZE_PX = 512;
+export const BONFIRE_SCALE = 0.156;
 
 // wizard_tower's pixel map is 48x80 (tools/asset-pipeline/src/pixelmaps/
 // wizard-tower.ts), rendered through soften()'s default cellSize (16) into a
@@ -40,11 +37,11 @@ export const BONFIRE_FALLBACK_SCALE = 0.156;
 // playerController.ts) — a landmark reads as a landmark at roughly 2.5-3x
 // that, so this targets a 179px-tall tower (2.8x) instead of deriving from
 // an unrelated asset's scale constant.
-// Raw size and scale here are of the shipped texture, shrunk by
-// ART_DOWNSCALE.landmark from the 768x1280 source.
-export const WIZARD_TOWER_RAW_WIDTH_PX = 768 / ART_DOWNSCALE.landmark;
-export const WIZARD_TOWER_RAW_HEIGHT_PX = 1280 / ART_DOWNSCALE.landmark;
-export const WIZARD_TOWER_SCALE = 0.14 * ART_DOWNSCALE.landmark;
+export const WIZARD_TOWER_RAW_WIDTH_PX = 768;
+export const WIZARD_TOWER_RAW_HEIGHT_PX = 1280;
+export const WIZARD_TOWER_SCALE = 0.14;
+/** The procedural shelf cabin's source height (52x48 grid at cellSize 16). */
+export const SHELF_CABIN_RAW_HEIGHT_PX = 768;
 
 // The procedural shelf cabin (52x48 grid) is rendered at the tower's
 // cellSize 16 (tools/asset-pipeline's gen-world-art.ts LANDMARK_CELL_SIZE),
@@ -88,6 +85,22 @@ export const MONSTER_HOVER_SIZE: Readonly<Record<string, number>> = {
 	bramble: 36,
 	shade: 38,
 };
+
+// MONSTER_HOVER_SIZE was tuned beside the old 96px arch; circling the 2x arch
+// (192px) at those sizes they read as specks, so world monsters get a boost —
+// capped so the already-large ouroboros doesn't swallow the opening.
+export const WORLD_MONSTER_SIZE_BOOST = 1.3;
+export const WORLD_MONSTER_MAX_PX = 72;
+/** A world monster's on-screen size (WorldScene), before monsterOrbit's perspective scale. */
+export function worldMonsterPx(
+	drawnSpecies: string,
+	fallbackPx: number,
+): number {
+	return Math.min(
+		(MONSTER_HOVER_SIZE[drawnSpecies] ?? fallbackPx) * WORLD_MONSTER_SIZE_BOOST,
+		WORLD_MONSTER_MAX_PX,
+	);
+}
 
 /** Smaller than MONSTER_HOVER_SIZE — FileScene's line height is 20px, so a monster standing beside the text has less room than one hovering near a world portal arch. */
 export const MONSTER_FILE_SIZE: Readonly<Record<string, number>> = {

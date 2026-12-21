@@ -5,8 +5,10 @@
  * of every texture was decoded and uploaded only to be skipped by the GPU's
  * nearest sampling. tools/asset-pipeline's runtime-webp step shrinks the PNG
  * by the factor below (alpha-weighted area average; see its downscale.ts for
- * the comparison behind that); the engine's scale constants multiply by the
- * same factor, so the on-screen size is unchanged.
+ * the comparison behind that). The engine never assumes a factor: it sizes
+ * each of these sprites from the served texture's real dimensions
+ * (render/sourceScale.ts, or a fit to a target size), so a host still
+ * serving an older full-size set draws them at the same size too.
  *
  * Policy: a factor is the largest power of two, at most 4, that leaves
  * - a Phaser texture with at least 2 texels per CSS px at its largest steady
@@ -32,9 +34,10 @@ export const ART_DOWNSCALE = {
 	landmark: 2,
 	/** Bonfire 512 px drawn 80 px: 6.4 texels per px. */
 	bonfire: 2,
-	/** Monsters are fitted to a target size; the densest-shown species (shade, 320 px at 38 px x 1.08 perspective) gets 2, every other species 4. */
-	monster: 4,
-	monsterShade: 2,
+	/** Monsters are fitted to a target size; at their largest (the world's boosted size, render/scale.ts worldMonsterPx, x 1.08 perspective) most species are 46-78 px from 288-576 px art, so 2. */
+	monster: 2,
+	/** Ghost and will-o-wisp are shown small for their art (10-11 texels per px). */
+	monsterSmallDrawn: 4,
 	/** Hotbar items, 928 px tall at most, shown in a 40 px slot. */
 	uiIcon: 4,
 	/** The wand also fills the 96 px cast backdrop: 10 texels per px. */
@@ -53,9 +56,12 @@ const RULES: readonly (readonly [RegExp, number])[] = [
 	[/^prop_seyn_sign_soft\.webp$/, ART_DOWNSCALE.signpost],
 	[/^(wizard_tower|prop_shelf_cabin)_soft\.webp$/, ART_DOWNSCALE.landmark],
 	[/^bonfire_frame\d_soft\.webp$/, ART_DOWNSCALE.bonfire],
-	[/^shade_(idle\d|hit|defeat\d)_soft\.webp$/, ART_DOWNSCALE.monsterShade],
 	[
-		/^(ghost|[a-z_]+_idle\d|[a-z_]+_hit|[a-z_]+_defeat\d)_soft\.webp$/,
+		/^(ghost|(ghost|will_o_wisp)_(idle\d|hit|defeat\d))_soft\.webp$/,
+		ART_DOWNSCALE.monsterSmallDrawn,
+	],
+	[
+		/^([a-z_]+_idle\d|[a-z_]+_hit|[a-z_]+_defeat\d)_soft\.webp$/,
 		ART_DOWNSCALE.monster,
 	],
 	[/^ui_icon_wand_soft\.webp$/, ART_DOWNSCALE.uiWandIcon],
