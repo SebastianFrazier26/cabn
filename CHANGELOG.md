@@ -11,8 +11,10 @@
   reparse only around the change. Each line draws one text object per colour, all on the same
   monospace grid, so caret and click columns are unchanged. Markdown keeps its enchanted rendering.
   Other languages (Rust, Go, YAML, TOML, shell, ...) stay plain ink, as in the spellbook; files over
-  400,000 characters also stay plain. `@lezer/common` (already installed through CodeMirror) is now a
-  direct, pinned dependency of `@cabn/engine`; no new package was added.
+  400,000 characters also stay plain, and so does any line over 2,000 characters (a minified
+  bundle's one huge line took seconds to colour and was redone on every edit to it). Each line's
+  colour runs are worked out once per parse, so moving the caret does not recompute them.
+  `@lezer/common` (already installed through CodeMirror) is now a direct, pinned dependency of `@cabn/engine`; no new package was added.
 - **Underscores were invisible in the file view.** Phaser sizes each text canvas from its own
   metrics probe, and Courier New's underscore sits below it, so `random_drop` drew as `random drop`.
   File-view text now has 4px of bottom padding.

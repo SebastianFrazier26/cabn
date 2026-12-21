@@ -142,6 +142,17 @@ const MONO_FONT = '"Courier New", monospace';
  * canvas; glyphs stay where they were.
  */
 const LINE_TEXT_PADDING = { bottom: 4 };
+
+/** Runs arrays are cached per parse (CodeHighlighter.lineRuns), so their key is too. */
+const runKeys = new WeakMap<readonly SyntaxRun[], string>();
+function runKeyOf(runs: readonly SyntaxRun[]): string {
+	let key = runKeys.get(runs);
+	if (key === undefined) {
+		key = runs.map((r) => `${r.to}${r.role ?? ""}`).join(",");
+		runKeys.set(runs, key);
+	}
+	return key;
+}
 const CODE_BOX_PAD_X = 3;
 const CARET_BLINK_MS = 530;
 const DOUBLE_CLICK_MS = 400;
@@ -1784,9 +1795,7 @@ export class FileScene extends Phaser.Scene {
 				raw && this.file.kind !== "markdown"
 					? (this.highlighter?.lineRuns(doc, index) ?? null)
 					: null;
-			const runKey = runs
-				? runs.map((r) => `${r.to}${r.role ?? ""}`).join(",")
-				: "";
+			const runKey = runs ? runKeyOf(runs) : "";
 			const key = `${raw ? "r" : "m"}${current ? "*" : " "}${runKey}|${text}`;
 			const existing = this.activeLines.get(index);
 			if (existing?.key === key) continue;
