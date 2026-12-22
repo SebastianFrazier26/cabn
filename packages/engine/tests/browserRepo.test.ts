@@ -3,9 +3,18 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { convert, DirSource } from "@cabn/converter";
-import { parseGitMeta, type WorldManifest } from "@cabn/world-schema";
+import {
+	parseGitMeta,
+	parseTowers,
+	TOWERS_FILENAME,
+	type WorldManifest,
+} from "@cabn/world-schema";
 import * as git from "isomorphic-git";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+	registerMemoryWorld,
+	resolveRelativeUrl,
+} from "../src/render/resolveUrl.js";
 import { openBrowserRepo } from "../src/systems/git/browserRepo.js";
 import { createReadonlyGitFs } from "../src/systems/git/readonlyFs.js";
 import type { BrowserRepo } from "../src/systems/git/types.js";
@@ -60,7 +69,14 @@ beforeAll(async () => {
 	await commit(
 		{
 			"side.md": "# Side quest\n",
-			"cabn.json": JSON.stringify({ cabnConfigVersion: 1, guide: false }),
+			// A tower on the branch only: its universe must bring its towers.json.
+			"keep/a.md": "# A\n",
+			"keep/inner/b.md": "# B\n",
+			"cabn.json": JSON.stringify({
+				cabnConfigVersion: 1,
+				guide: false,
+				towers: { minFiles: 2 },
+			}),
 		},
 		"Side",
 		2,
@@ -138,6 +154,15 @@ describe("the browser git reader over the shipped pack", () => {
 		expect(manifest.meta.source).toBe(`${basename(dir)}#side`);
 		expect(manifest.meta.generatedAt).toBe("2026-09-28T00:00:00.000Z");
 		expect(manifest.guide).toBe(false);
+		// Its towers.json comes along, and the in-memory world serves it to
+		// BootScene like any other sidecar.
+		const towers = parseTowers(
+			JSON.parse(world.get(TOWERS_FILENAME) as string),
+			manifest,
+		);
+		expect(towers?.towers.map((t) => t.id)).toEqual(["@tower/keep"]);
+		const base = registerMemoryWorld("towers-universe", world);
+		expect(resolveRelativeUrl(base, TOWERS_FILENAME)).toMatch(/^blob:/);
 	});
 
 	test("every fetch stayed inside the world's git/ directory and files.json", () => {

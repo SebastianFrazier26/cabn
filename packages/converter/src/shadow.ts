@@ -7,6 +7,7 @@ import {
 	type Portal,
 	type RichPortalPreview,
 	type SearchIndexFile,
+	type TowersFile,
 	WORLD_LAYER_VERSION,
 	type WorldChunk,
 	type WorldLayerDelta,
@@ -24,6 +25,7 @@ import { buildCodePreview } from "./richPreview.js";
 import { buildSearchIndex, type SearchDoc } from "./search-index.js";
 import {
 	placeShadowClusters,
+	placeShadowInSpaces,
 	type ShadowPlacementNode,
 } from "./shadowLayout.js";
 import { buildSignIndex, isSeynPath } from "./signs.js";
@@ -58,6 +60,8 @@ export interface ConvertShadowOptions {
 	 * where keys belong, not a leak. Absent: treated as tracking nothing.
 	 */
 	trackedPaths?: ReadonlySet<string>;
+	/** The base world's towers.json: the layer then also says where each of its clusters goes in the tower spaces. */
+	towers?: TowersFile | null;
 }
 
 const CABN_CONFIG_FILENAME = "cabn.json";
@@ -314,16 +318,18 @@ export async function convertShadow(
 		baseManifest,
 		opts.maxFilesPerCluster ?? DEFAULT_MAX_FILES_PER_CLUSTER,
 	);
-	const positions = placeShadowClusters(
-		baseManifest,
-		groups.map(
-			(g): ShadowPlacementNode => ({
-				id: g.id,
-				parentId: g.parentId,
-				portalCount: g.files.length,
-			}),
-		),
+
+	const nodes = groups.map(
+		(g): ShadowPlacementNode => ({
+			id: g.id,
+			parentId: g.parentId,
+			portalCount: g.files.length,
+		}),
 	);
+	const positions = placeShadowClusters(baseManifest, nodes);
+	const spaces = opts.towers
+		? placeShadowInSpaces(baseManifest, opts.towers, nodes)
+		: undefined;
 
 	const clusters: Cluster[] = groups.map((g) => ({
 		id: g.id,
@@ -460,6 +466,7 @@ export async function convertShadow(
 		extendedMonsters,
 		signs: signIndex.file.signs,
 		textSha256: Object.fromEntries(textSha256),
+		...(spaces ? { spaces } : {}),
 		chunks,
 		searchIndex,
 	});

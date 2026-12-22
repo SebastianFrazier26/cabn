@@ -8,6 +8,7 @@ import {
 	WorldPathSchema,
 } from "./manifest.js";
 import { SearchIndexFileSchema } from "./search-index.js";
+import { PositionSchema } from "./shared.js";
 import { SignEntrySchema } from "./signs.js";
 
 /**
@@ -46,6 +47,21 @@ const layerManifestShape = {
 	signs: z.array(SignEntrySchema),
 	/** Text portal path -> SHA-256 of its bytes on disk, the base hash an edit must name. */
 	textSha256: z.record(z.string(), Sha256HexSchema),
+	/**
+	 * For a base world with towers.json: each layer cluster's tower space (its
+	 * nearest visible ancestor's) and its position in that space's layout,
+	 * which differs from the flat world.json one `pos` is in. Absent: the
+	 * layer only fits the flat world.
+	 */
+	spaces: z
+		.array(
+			z.strictObject({
+				id: z.string(),
+				space: z.string(),
+				pos: PositionSchema,
+			}),
+		)
+		.optional(),
 };
 
 /** What a host sends first: the layer without file contents or its search index. */
@@ -136,6 +152,9 @@ export function worldLayerIssues(
 				: allClusters.has(s.anchor.id);
 		if (!known) issues.push(`sign "${s.path}" anchors to nothing`);
 	}
+	for (const s of layer.spaces ?? [])
+		if (!layerClusters.has(s.id))
+			issues.push(`space position for "${s.id}" names no layer cluster`);
 	for (const path of Object.keys(layer.textSha256))
 		if (!layerPortals.has(path))
 			issues.push(`hash for "${path}" names no layer portal`);

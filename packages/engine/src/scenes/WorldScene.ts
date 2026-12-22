@@ -508,6 +508,8 @@ export class WorldScene extends Phaser.Scene {
 	private portalWorldPos = new Map<string, Position>();
 	/** Waymarkers in the gaps between a clearing's arch groups, set by computePortalPositions(). */
 	private groupSigns: GroupSign[] = [];
+	/** The drawn group signs and the portal each stands by: they sink and rise with the base arches in a layer switch. */
+	private groupSignImages = new Map<Phaser.GameObjects.Image, string>();
 	private portalRingRadii = new Map<string, number>();
 	private drawnGroundRadii = new Map<string, { x: number; y: number }>();
 	private clearingRadiiY = new Map<string, number>();
@@ -633,19 +635,27 @@ export class WorldScene extends Phaser.Scene {
 
 	init(data: WorldSceneData): void {
 		this.initData = data;
-		this.towerSeam = data.layer
-			? null
-			: TowerSeam.create(
-					data.manifest,
-					data.towers,
-					data.space ?? loadSave(computeWorldId(data.manifest.meta)).lastSpace,
-				);
+		this.towerSeam = TowerSeam.create(
+			data.manifest,
+			data.towers,
+			data.space ?? loadSave(computeWorldId(data.manifest.meta)).lastSpace,
+			data.layer?.manifest,
+		);
 		this.towerArt = false;
 		this.towerTraveling = false;
 		this.pendingOpenPortal = null;
 		this.baseManifest = this.towerSeam?.view.manifest ?? data.manifest;
-		this.layerSeam = data.layer
-			? WorldLayerSeam.create(data.manifest, data.layer)
+		// In a towered world the layer shows only what hangs off this space,
+		// at its positions here.
+		const layer =
+			data.layer && this.towerSeam
+				? {
+						...data.layer,
+						manifest: this.towerSeam.layerHere(data.layer.manifest),
+					}
+				: data.layer;
+		this.layerSeam = layer
+			? WorldLayerSeam.create(this.baseManifest, layer)
 			: null;
 		this.manifest = this.layerSeam?.manifest ?? this.baseManifest;
 		this.skin =
@@ -810,7 +820,7 @@ export class WorldScene extends Phaser.Scene {
 		this.publishVisitedClusters();
 		this.store.getState().setSpaceTrail(this.towerSeam?.trail() ?? null);
 		const spawn = this.resolveSpawnPos();
-		if (this.towerSeam) {
+		if (this.towerSeam && !this.layerSeam) {
 			// A reload comes back to this space even if nothing moves here first.
 			this.save = withSpacePosition(this.save, this.towerSeam.spaceId, spawn);
 			persistSave(this.save);
@@ -831,10 +841,14 @@ export class WorldScene extends Phaser.Scene {
 		this.drawClusters();
 		this.drawPortals();
 		// A sign whose group a layer hides would stand by nothing.
-		drawGroupSigns(
-			this,
-			this.groupSigns.filter((sign) => this.portalsById.has(sign.portalId)),
+		this.groupSignImages = new Map();
+		const shownSigns = this.groupSigns.filter((sign) =>
+			this.portalsById.has(sign.portalId),
 		);
+		drawGroupSigns(this, shownSigns).forEach((image, i) => {
+			const sign = shownSigns[i];
+			if (sign) this.groupSignImages.set(image, sign.portalId);
+		});
 		this.drawEditedMarkers();
 		perfMark("cabn:world:bake-end");
 		this.monsterOrbits = new MonsterOrbits(this, prefersReducedMotion(), {
@@ -1040,17 +1054,19 @@ export class WorldScene extends Phaser.Scene {
 	/** What the pet may read (pets/worldAccess.ts): effective text, save overrides included; files an undefeated magpie guards stay in the browser. */
 	private publishPetWorld(): void {
 		// Pets only ever see the base world: never a layer's files or text,
-		// and nothing at all while a layer hides the base world.
-		const seen = this.layerSeam?.exclusive ? [] : this.baseManifest.portals;
+		// and nothing at all while a layer hides the base world. In a towered
+		// world that is every space's files, not only this one's.
+		const world = this.towerSeam?.wholeWorld ?? this.baseManifest;
+		const seen = this.layerSeam?.exclusive ? [] : world.portals;
 		const basePortals = new Map(seen.map((p) => [p.id, p] as const));
+		const chunkOf = new Map(world.clusters.map((c) => [c.id, c.chunk]));
 		const magpieGuarded = (path: string): boolean =>
-			(this.portalMonsterIds.get(path) ?? []).some((id) => {
-				const monster = this.monstersById.get(id);
-				return (
-					monster?.species === "magpie" &&
-					!this.save.defeatedMonsterIds.includes(id)
-				);
-			});
+			world.monsters.some(
+				(m) =>
+					m.portalId === path &&
+					m.species === "magpie" &&
+					!this.save.defeatedMonsterIds.includes(m.id),
+			);
 		this.store.getState().setPetWorld(
 			createPetWorldAccess({
 				worldBase: this.worldBase,
@@ -1068,9 +1084,7 @@ export class WorldScene extends Phaser.Scene {
 				savedOverride: (path) => this.save.fileOverrides[path]?.content,
 				chunkFor: (path) => {
 					const portal = basePortals.get(path);
-					return portal
-						? this.clustersById.get(portal.clusterId)?.chunk
-						: undefined;
+					return portal ? chunkOf.get(portal.clusterId) : undefined;
 				},
 				withheld: (path) =>
 					magpieGuarded(path)
@@ -2675,7 +2689,7 @@ export class WorldScene extends Phaser.Scene {
 	private resolveSpawnPos(): Position {
 		if (this.initData.spawnAtCentre) return this.defaultSpawnPos();
 		const saved = this.layerSeam
-			? this.layerSeam.savedPosition()
+			? this.layerSeam.savedPosition(this.towerSeam?.positionKey)
 			: this.towerSeam
 				? this.save.playerPositions[this.towerSeam.positionKey]
 				: this.save.playerPositions.world;
@@ -3535,7 +3549,7 @@ export class WorldScene extends Phaser.Scene {
 		// A spot inside the layer must not become where a reload (which is
 		// always without the layer) puts the player.
 		if (this.layerSeam) {
-			this.layerSeam.recordPosition(pos);
+			this.layerSeam.recordPosition(pos, this.towerSeam?.positionKey);
 			return;
 		}
 		this.save = this.towerSeam
@@ -3699,7 +3713,9 @@ export class WorldScene extends Phaser.Scene {
 	private travelToPortal(portalId: string, open: boolean): boolean {
 		const seam = this.towerSeam;
 		if (!seam || this.portalsById.has(portalId)) return false;
-		const target = spaceOfPortalId(seam.index, seam.wholeWorld, portalId);
+		const target =
+			spaceOfPortalId(seam.index, seam.wholeWorld, portalId) ??
+			this.layerPortalSpace(portalId);
 		if (!target || target === seam.spaceId) return false;
 		const steps = route(seam.index, seam.spaceId, target) ?? [];
 		const inward = steps.at(-1)?.kind === "enter";
@@ -3709,6 +3725,13 @@ export class WorldScene extends Phaser.Scene {
 			pendingWalk: { portalId, open },
 		});
 		return true;
+	}
+
+	/** A layer portal's space, from the layer's per-space positions; null outside a layer. */
+	private layerPortalSpace(portalId: string): string | null {
+		const layer = this.initData.layer?.manifest;
+		const clusterId = layer?.portals.find((p) => p.id === portalId)?.clusterId;
+		return layer?.spaces?.find((s) => s.id === clusterId)?.space ?? null;
 	}
 
 	/** Restarts this scene into another space (the layer switch's restart path). */
@@ -3871,7 +3894,11 @@ export class WorldScene extends Phaser.Scene {
 			dustAt.map((pos) => ({ ...pos, radius: BASE_ARCH_RISE_REACH })),
 			{
 				depth: { min: MONSTER_BEHIND_ARCH_DEPTH - 0.02, max: MONSTER_DEPTH },
+				// Group signs stand at depth 2.4, below the band: named outright.
 				extra: [
+					...[...this.groupSignImages]
+						.filter(([, portalId]) => !this.layerSeam?.isLayerPortal(portalId))
+						.map(([image]) => image),
 					...this.editedMarkers.values(),
 					...[...this.monsterSprites]
 						.filter(([id]) => !this.layerSeam?.layer.monsterIds.has(id))
@@ -4083,9 +4110,15 @@ export class WorldScene extends Phaser.Scene {
 			!next &&
 			this.layerSeam !== null &&
 			inLayerClearing(here, this.layerClearings());
-		// A towered world lays its root out apart from world.json's flat
-		// layout, which a layer shows: a spot in one means nothing in the other.
-		const spawnAt = standingInLayer || this.initData.towers ? undefined : here;
+		// Towers stay up through the switch when the layer knows the spaces (or
+		// when leaving one that did): same space, same layout, same spot. A
+		// layer computed for the flat world.json layout shows the flat world,
+		// where a spot from a tower space means nothing.
+		const keepsSpace =
+			!this.initData.towers ||
+			(next ? next.manifest.spaces !== undefined : this.towerSeam !== null);
+		const spawnAt = standingInLayer || !keepsSpace ? undefined : here;
+		const space = keepsSpace ? this.towerSeam?.spaceId : undefined;
 		const color = (next?.provider.skin ?? this.skin).transitionColor;
 		const hidesArches = next?.provider.exclusive === true;
 		const raiseArches = this.layerSeam?.exclusive === true && !hidesArches;
@@ -4104,6 +4137,7 @@ export class WorldScene extends Phaser.Scene {
 				// Signs the owner wrote this visit live only in the store.
 				signs: this.store.getState().signs.filter((s) => !isHiddenPath(s.path)),
 				...(next ? { layer: next } : {}),
+				...(space !== undefined ? { space } : {}),
 				...(spawnAt ? { spawnAt } : {}),
 				...(raiseArches ? { raiseArches } : {}),
 			} satisfies WorldSceneData);

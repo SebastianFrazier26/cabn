@@ -10,7 +10,9 @@ import {
 	CABN_VERSION,
 	parseTowers,
 	ROOT_SPACE_ID,
+	type WorldLayerManifest,
 	type WorldManifest,
+	worldLayerIssues,
 } from "@cabn/world-schema";
 import { describe, expect, it } from "vitest";
 import type { ThroughRoad } from "../src/systems/portalRing.js";
@@ -20,6 +22,7 @@ import {
 	indexTowerSpaces,
 	insideTotals,
 	isSpaceNode,
+	layerForSpace,
 	placeRoad,
 	route,
 	SPACE_NODE_CHUNK,
@@ -452,5 +455,98 @@ describe("towerTree and towerContents", () => {
 			"m-arch",
 		]);
 		expect(contents.get("@tower/apps")?.monsterIds).toEqual([]);
+	});
+});
+
+describe("layerForSpace", () => {
+	const world = worldManifest();
+	const portal = (id: string, clusterId: string) => ({
+		id,
+		clusterId,
+		file: {
+			path: id,
+			name: id,
+			kind: "unknown" as const,
+			bytes: 0,
+			binary: false,
+		},
+		preview: { lines: [], truncated: false },
+		spawns: [],
+	});
+	const monster = (id: string, at: { portalId?: string; pathId?: string }) => ({
+		id,
+		...at,
+		species: "ghost" as const,
+		error: { code: "LINT" as const, rule: "r", message: "m" },
+		tier: 0,
+	});
+	const cluster = (id: string, path: string) => ({
+		id,
+		path,
+		label: id,
+		pos: { x: 99999, y: 99999 },
+		biome: "meadow" as const,
+		portalIds: [`${path}/x.md`],
+		chunk: `chunks/${id}.json`,
+	});
+	const layer = {
+		layerVersion: 1,
+		baseGeneratedAt: world.meta.generatedAt,
+		generatedAt: world.meta.generatedAt,
+		stats: { fileCount: 2, totalBytes: 0, truncated: false, skippedFiles: 0 },
+		clusters: [
+			cluster("hidden-engine", "packages/engine/.notes"),
+			cluster("hidden-root", ".github"),
+		],
+		paths: [
+			{ from: "packages--engine", to: "hidden-engine", kind: "vine" as const },
+			{ from: "root", to: "hidden-root", kind: "vine" as const },
+		],
+		portals: [
+			portal("packages/engine/.notes/x.md", "hidden-engine"),
+			portal(".github/x.md", "hidden-root"),
+		],
+		monsters: [
+			monster("on-engine-file", { portalId: "packages/engine/.notes/x.md" }),
+			monster("on-root-road", { pathId: "root::hidden-root" }),
+		],
+		extendedMonsters: [],
+		signs: [],
+		textSha256: {
+			"packages/engine/.notes/x.md": "0".repeat(64),
+			".github/x.md": "1".repeat(64),
+		},
+		spaces: [
+			{
+				id: "hidden-engine",
+				space: "@tower/packages/engine",
+				pos: { x: 700, y: 0 },
+			},
+			{ id: "hidden-root", space: ROOT_SPACE_ID, pos: { x: -700, y: 0 } },
+		],
+	} as unknown as WorldLayerManifest;
+
+	it("keeps only what hangs off the space, at its positions there, and still fits the space's view", () => {
+		const view = spaceManifest(world, cabn.index, "@tower/packages/engine");
+		if (!view) throw new Error("no view");
+		const here = layerForSpace(layer, view.manifest, "@tower/packages/engine");
+		expect(here?.clusters.map((c) => [c.id, c.pos])).toEqual([
+			["hidden-engine", { x: 700, y: 0 }],
+		]);
+		expect(here?.paths.map((p) => p.to)).toEqual(["hidden-engine"]);
+		expect(here?.monsters.map((m) => m.id)).toEqual(["on-engine-file"]);
+		expect(Object.keys(here?.textSha256 ?? {})).toEqual([
+			"packages/engine/.notes/x.md",
+		]);
+		expect(here && worldLayerIssues(view.manifest, here)).toEqual([]);
+		// The full layer doesn't fit the space (its root road dangles there).
+		expect(worldLayerIssues(view.manifest, layer).length).toBeGreaterThan(0);
+	});
+
+	it("is null for a layer computed for the flat layout", () => {
+		const view = spaceManifest(world, cabn.index, ROOT_SPACE_ID);
+		if (!view) throw new Error("no view");
+		const { spaces: _spaces, ...flat } = layer;
+		expect(layerForSpace(flat, view.manifest, ROOT_SPACE_ID)).toBeNull();
 	});
 });

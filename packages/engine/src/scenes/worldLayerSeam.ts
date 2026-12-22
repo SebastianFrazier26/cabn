@@ -164,13 +164,14 @@ export class WorldLayerSeam {
 		return true;
 	}
 
-	savedPosition(): Position | undefined {
-		return this.slot?.playerPositions.world;
+	/** `key` is the tower space's position key in a towered world, else "world". */
+	savedPosition(key = "world"): Position | undefined {
+		return this.slot?.playerPositions[key];
 	}
 
-	recordPosition(pos: Position): void {
+	recordPosition(pos: Position, key = "world"): void {
 		if (!this.slot) return;
-		this.slot = withPlayerPosition(this.slot, "world", pos);
+		this.slot = withPlayerPosition(this.slot, key, pos);
 		persistSave(this.slot);
 	}
 

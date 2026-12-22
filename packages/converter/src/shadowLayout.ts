@@ -1,3 +1,4 @@
+import type { TowersFile } from "@cabn/world-schema";
 import {
 	CLEARING_GAP_PX,
 	estimatedClearingRadius,
@@ -233,6 +234,63 @@ export function placeShadowClusters(
 		placed.set(node.id, { id: node.id, x: pos.x, y: pos.y, r });
 		link(parent.id, node.id);
 		out.set(node.id, pos);
+	}
+	return out;
+}
+
+export interface ShadowSpacePlacement {
+	id: string;
+	space: string;
+	pos: LayoutPosition;
+}
+
+/**
+ * The same placement, once per tower space of a towered base world: each
+ * shadow cluster goes into the space of the base clearing it hangs off
+ * (hidden folders never become towers), fitted around that space's own
+ * layout from towers.json, plots and landing included. `nodes` must list a
+ * parent before its children, as placeShadowClusters needs.
+ */
+export function placeShadowInSpaces(
+	base: { clusters: readonly { id: string; portalIds: readonly string[] }[] },
+	towers: TowersFile,
+	nodes: readonly ShadowPlacementNode[],
+): ShadowSpacePlacement[] {
+	const portalsOf = new Map(base.clusters.map((c) => [c.id, c.portalIds]));
+	const spaceOf = new Map<string, string>();
+	for (const space of towers.spaces)
+		for (const c of space.clusters) spaceOf.set(c.id, space.id);
+	for (const n of nodes) {
+		const parentSpace = spaceOf.get(n.parentId);
+		if (parentSpace === undefined)
+			throw new Error(`shadow layout: "${n.parentId}" is in no tower space`);
+		spaceOf.set(n.id, parentSpace);
+	}
+	const out: ShadowSpacePlacement[] = [];
+	for (const space of towers.spaces) {
+		const here = nodes.filter((n) => spaceOf.get(n.id) === space.id);
+		if (here.length === 0) continue;
+		// The space's centre first: placeShadowClusters aims new clearings
+		// away from base.clusters[0].
+		const centre =
+			space.hub ?? space.nodes.find((n) => n.kind === "landing")?.id;
+		const all = [
+			...space.clusters.map((c) => ({
+				id: c.id,
+				pos: c.pos,
+				portalIds: portalsOf.get(c.id) ?? [],
+			})),
+			...space.nodes.map((n) => ({ id: n.id, pos: n.pos, portalIds: [] })),
+		];
+		all.sort((a, b) => Number(b.id === centre) - Number(a.id === centre));
+		const positions = placeShadowClusters(
+			{ clusters: all, paths: space.paths },
+			here,
+		);
+		for (const n of here) {
+			const pos = positions.get(n.id);
+			if (pos) out.push({ id: n.id, space: space.id, pos });
+		}
 	}
 	return out;
 }

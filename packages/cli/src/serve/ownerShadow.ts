@@ -23,11 +23,14 @@ import {
 	openGitRepo,
 	type WorldBundle,
 } from "@cabn/converter";
-import type {
-	SignEntry,
-	WorldLayerDelta,
-	WorldLayerManifest,
-	WorldManifest,
+import {
+	parseTowers,
+	type SignEntry,
+	TOWERS_FILENAME,
+	type TowersFile,
+	type WorldLayerDelta,
+	type WorldLayerManifest,
+	type WorldManifest,
 } from "@cabn/world-schema";
 import { listFiles } from "isomorphic-git";
 import { z } from "zod";
@@ -84,6 +87,17 @@ export class ShadowRealm {
 		return JSON.parse(raw) as WorldManifest;
 	}
 
+	/** The served bundle's towers.json, if it has one that fits the base world (the engine reads it the same way). */
+	baseTowers(base: WorldManifest): TowersFile | null {
+		const raw = this.opts.bundle().get(TOWERS_FILENAME);
+		if (typeof raw !== "string") return null;
+		try {
+			return parseTowers(JSON.parse(raw), base);
+		} catch {
+			return null;
+		}
+	}
+
 	/** Forgets the layer; the next request recomputes it. Called on every reconvert. */
 	clear(): void {
 		this.generation++;
@@ -109,6 +123,7 @@ export class ShadowRealm {
 			const repo = await this.repo();
 			const delta = await convertShadow(new DirSource(this.opts.dir), base, {
 				trackedPaths: repo.tracked,
+				towers: this.baseTowers(base),
 			});
 			if (generation === this.generation) this.cached = delta;
 			return delta;

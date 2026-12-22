@@ -3,6 +3,7 @@ import {
 	ROOT_SPACE_ID,
 	type Tower,
 	type TowersFile,
+	type WorldLayerManifest,
 	type WorldManifest,
 } from "@cabn/world-schema";
 import Phaser from "phaser";
@@ -49,6 +50,7 @@ import { spacePositionKey } from "../systems/save.js";
 import {
 	breadcrumb,
 	indexTowerSpaces,
+	layerForSpace,
 	type SpaceManifest,
 	spaceManifest,
 	type TowerContents,
@@ -187,13 +189,20 @@ export class TowerSeam {
 		private readonly world: WorldManifest,
 	) {}
 
-	/** `requested` is the restart's target space, else the save's last one, else the root. */
+	/**
+	 * `requested` is the restart's target space, else the save's last one,
+	 * else the root. With a layer showing, towers need the layer's per-space
+	 * positions; a layer without them (computed for the flat layout) keeps
+	 * the flat world.
+	 */
 	static create(
 		world: WorldManifest,
 		file: TowersFile | null | undefined,
 		requested: string | undefined,
+		layer?: WorldLayerManifest,
 	): TowerSeam | null {
 		if (!file) return null;
+		if (layer && !layer.spaces) return null;
 		const index = indexTowerSpaces(file);
 		const spaceId =
 			requested !== undefined && index.spaces.has(requested)
@@ -214,6 +223,11 @@ export class TowerSeam {
 	/** The whole world (every space), for finding a portal in another space. */
 	get wholeWorld(): WorldManifest {
 		return this.world;
+	}
+
+	/** The layer as this space shows it. */
+	layerHere(layer: WorldLayerManifest): WorldLayerManifest {
+		return layerForSpace(layer, this.view.manifest, this.spaceId) ?? layer;
 	}
 
 	parentSpace(): string | null {

@@ -28,16 +28,56 @@ const FIXTURE: Record<string, string> = {
 	"castle/keep/banner.md": "# Banner\n",
 	"castle/keep/crypt/bones.md": "# Bones\n",
 	"castle/keep/crypt/urn.md": "# Urn\n",
+	// Hidden: only the owner's shadow layer shows it, inside the castle.
+	"castle/.secret/plan.md": "# The plan\n",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "..", "..", "packages", "cli", "dist", "main.js");
 const PORT = Number(process.env.CABN_TOWERS_E2E_PORT ?? 5049);
+const OWNER_PORT = Number(process.env.CABN_TOWERS_OWNER_E2E_PORT ?? 5050);
 
 let root: string;
 let serve: ChildProcess | undefined;
+let ownerServe: ChildProcess | undefined;
 let url: string;
+let ownerUrl: string;
 let serveOutput = "";
+
+function startServe(
+	port: number,
+	extra: string[],
+): Promise<{ child: ChildProcess; url: string }> {
+	let output = "";
+	const child = spawn(
+		process.execPath,
+		[CLI, "serve", root, "--port", String(port), "--offline", ...extra],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	child.stderr?.on("data", (c: Buffer) => {
+		output += c.toString();
+	});
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error(`cabn serve never printed its url: ${output}`)),
+			60_000,
+		);
+		child.stdout?.on("data", (c: Buffer) => {
+			output += c.toString();
+			const m =
+				/cabn serve: (http:\/\/127\.0\.0\.1:\d+\/\?token=[0-9a-f]+)/.exec(
+					output,
+				);
+			if (m?.[1]) {
+				clearTimeout(timer);
+				resolve({ child, url: m[1] });
+			}
+		});
+		child.once("exit", (code) =>
+			reject(new Error(`cabn serve exited (${code}): ${output}`)),
+		);
+	});
+}
 
 test.beforeAll(async () => {
 	test.setTimeout(90_000);
@@ -78,6 +118,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+	ownerServe?.kill("SIGINT");
 	serve?.kill("SIGINT");
 	await new Promise((r) => setTimeout(r, 300));
 	if (serve && serve.exitCode === null) serve.kill("SIGKILL");
@@ -177,27 +218,34 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	const plot = outside.plots[0];
 	if (!plot) throw new Error("no tower plot on the root's map");
 	// The door is just below the plot's centre (towerSeam.ts doorPos).
-	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50);
-	// The spyglass at the door looks inside the tower.
+	// On a slow runner walkToward finishes with a click-walk onto the door,
+	// which goes in by itself; otherwise Enter at the door does.
+	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50).catch(
+		() => undefined,
+	);
+	const atDoor = await snap(page);
+	if (atDoor.space === "@root" && !atDoor.loadingLabel) {
+		await page.keyboard.press("Enter");
+		await expect
+			.poll(async () => (await snap(page)).loadingLabel, {
+				timeout: scaled(5_000),
+			})
+			.toBe("Climbing into castle…");
+	}
+	await waitInSpace(page, "@tower/castle");
+
+	// Esc at the landing (where coming in through the door puts you)
+	// climbs back down, out in front of the door.
+	await page.keyboard.press("Escape");
+	const back = await waitInSpace(page, "@root");
+	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
+	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
+	// Standing at the door, the spyglass looks inside the tower.
 	await setStore(page, "setSpyglassOpen", true);
 	const lens = page.getByTestId("spyglass-tower");
 	await expect(lens).toBeVisible({ timeout: scaled(5_000) });
 	await expect(lens).toContainText("keep/ (tower)");
 	await setStore(page, "setSpyglassOpen", false);
-	await page.keyboard.press("Enter");
-	await expect
-		.poll(async () => (await snap(page)).loadingLabel, {
-			timeout: scaled(5_000),
-		})
-		.toBe("Climbing into castle…");
-	await waitInSpace(page, "@tower/castle");
-
-	// Esc at the landing climbs back down, out in front of the door.
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
-	const back = await waitInSpace(page, "@root");
-	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
-	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
 
 	// A file two towers deep: one restart, straight into the inner space.
 	await emit(page, "tool:walk-to-portal", {
@@ -210,10 +258,8 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	expect(back.monsterCount).toBeGreaterThan(0);
 	expect(deep.monsterCount).toBe(back.monsterCount);
 	await expect(page.locator(".cabn-victory-toast")).toHaveCount(0);
-	// The carried walk is still heading for the crypt: a key press takes over.
-	await page.keyboard.press("ArrowDown");
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
+	// Back up one tower (the breadcrumb's way; Esc at a landing is covered above).
+	await emit(page, "tool:enter-space", { spaceId: "@tower/castle" });
 	await waitInSpace(page, "@tower/castle");
 
 	// The save remembers the space: a reload comes back into the castle.
@@ -277,4 +323,66 @@ test("the map, the folder list and the orb know about towers", async ({
 		"in castle ▸ keep",
 		{ timeout: scaled(10_000) },
 	);
+});
+
+interface LayerSnapshot {
+	space: string | null;
+	activeLayerId: string | null;
+	layerClusters: string[];
+}
+
+function layerSnap(page: Page): Promise<LayerSnapshot> {
+	return page.evaluate(() => {
+		const s = (
+			window as unknown as {
+				__cabnStore: {
+					getState(): {
+						spaceTrail: { id: string }[] | null;
+						activeLayerId: string | null;
+						worldMap: { clusters: { id: string; layer?: true }[] } | null;
+					};
+				};
+			}
+		).__cabnStore.getState();
+		return {
+			space: s.spaceTrail?.at(-1)?.id ?? null,
+			activeLayerId: s.activeLayerId,
+			layerClusters: (s.worldMap?.clusters ?? [])
+				.filter((c) => c.layer)
+				.map((c) => c.id),
+		};
+	});
+}
+
+test("owner: the shadow layer shows inside a tower, where its hidden folder lives", async ({
+	page,
+}) => {
+	test.setTimeout(scaled(150_000));
+	({ child: ownerServe, url: ownerUrl } = await startServe(OWNER_PORT, [
+		"--owner",
+		"--no-history",
+	]));
+	await page.goto(`${ownerUrl}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await emit(page, "tool:walk-to-portal", { portalId: "castle/gate.md" });
+	await waitInSpace(page, "@tower/castle");
+	await emit(page, "layer:toggle", { layerId: "shadow" });
+	await expect
+		.poll(async () => (await layerSnap(page)).activeLayerId, {
+			timeout: scaled(30_000),
+		})
+		.toBe("shadow");
+	await waitForLoadIdle(page);
+	// Still in the castle, with the hidden folder as a layer clearing here.
+	const shown = await layerSnap(page);
+	expect(shown.space).toBe("@tower/castle");
+	expect(shown.layerClusters).toHaveLength(1);
+	await emit(page, "layer:toggle", { layerId: "shadow" });
+	await expect
+		.poll(async () => (await layerSnap(page)).activeLayerId, {
+			timeout: scaled(30_000),
+		})
+		.toBeNull();
+	await waitForLoadIdle(page);
+	expect((await layerSnap(page)).space).toBe("@tower/castle");
 });

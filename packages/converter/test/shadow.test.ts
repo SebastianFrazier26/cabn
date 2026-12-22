@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+	parseTowers,
+	TOWERS_FILENAME,
 	WorldLayerDeltaSchema,
 	type WorldManifest,
 	worldLayerIssues,
@@ -200,5 +202,60 @@ describe("convertShadow", () => {
 		expect(delta.clusters).toEqual([]);
 		expect(delta.portals).toEqual([]);
 		expect(delta.paths).toEqual([]);
+	});
+});
+
+describe("convertShadow in a towered world", () => {
+	const TOWERED = {
+		"README.md": "# hi\n",
+		"cabn.json": JSON.stringify({
+			cabnConfigVersion: 1,
+			towers: { minFiles: 3 },
+		}),
+		"lib/a.ts": "export const a = 1;\n",
+		"lib/b.ts": "export const b = 2;\n",
+		"lib/core/c.ts": "export const c = 3;\n",
+		"lib/.notes/todo.md": "# later\n",
+		".github/ci.yml": "on: push\n",
+	};
+
+	test("each hidden clearing goes into its nearest visible ancestor's space, fitted to that space's layout", async () => {
+		const dir = await fixture(TOWERED);
+		const bundle = await convert(new DirSource(dir), {
+			name: "w",
+			source: "w",
+			now: FIXED_NOW,
+		});
+		const base = JSON.parse(
+			bundle.get("world.json") as string,
+		) as WorldManifest;
+		const towers = parseTowers(
+			JSON.parse(bundle.get(TOWERS_FILENAME) as string),
+			base,
+		);
+		expect(towers?.towers.map((t) => t.id)).toEqual(["@tower/lib"]);
+		const delta = await convertShadow(new DirSource(dir), base, {
+			now: FIXED_NOW,
+			towers,
+		});
+		const spaceOf = new Map(delta.spaces?.map((s) => [s.id, s.space]));
+		const notes = delta.clusters.find((c) => c.path === "lib/.notes");
+		const github = delta.clusters.find((c) => c.path === ".github");
+		expect(notes && spaceOf.get(notes.id)).toBe("@tower/lib");
+		expect(github && spaceOf.get(github.id)).toBe("@root");
+		// Every layer cluster has a place in some space.
+		expect(delta.spaces?.length).toBe(delta.clusters.length);
+		// Clear of every clearing and node in its space.
+		const lib = towers?.spaces.find((s) => s.id === "@tower/lib");
+		const at = delta.spaces?.find((s) => s.id === notes?.id)?.pos;
+		for (const c of [...(lib?.clusters ?? []), ...(lib?.nodes ?? [])])
+			expect(
+				Math.hypot((at?.x ?? 0) - c.pos.x, (at?.y ?? 0) - c.pos.y),
+			).toBeGreaterThan(200);
+	});
+
+	test("without towers.json a layer has no spaces (the flat layout only)", async () => {
+		const { delta } = await both(await fixture(TOWERED));
+		expect(delta.spaces).toBeUndefined();
 	});
 });
