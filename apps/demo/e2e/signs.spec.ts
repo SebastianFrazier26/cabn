@@ -3,7 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import {
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	standWithin,
+	waitUntilStill,
+} from "./helpers";
 
 // Signs (.seyn files) in the hosted demo: three signposts in the sample
 // world, the popup on approach, the reader on Enter, an internal link that
@@ -143,8 +149,7 @@ test("signs: popup, reader, internal link walks, web link opens a tab; no sign i
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
 
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(async () => (await state(page))?.signs.length ?? 0, {
 			timeout: scaled(15_000),
@@ -168,7 +173,7 @@ test("signs: popup, reader, internal link walks, web link opens a tab; no sign i
 	const welcome = spots["welcome.seyn"] as Pos;
 
 	await setTimeOfDay(page, "day");
-	await walkToward(page, { x: welcome.x + 50, y: welcome.y + 20 }, 16);
+	await standWithin(page, { x: welcome.x + 50, y: welcome.y + 20 }, 16);
 	const popup = page.getByTestId("sign-popup");
 	await expect(popup).toBeVisible();
 	await expect(popup).toContainText("Welcome to harvest-log");
@@ -236,8 +241,9 @@ test("signs: popup, reader, internal link walks, web link opens a tab; no sign i
 		.toBeLessThan(40);
 	expect(startDist).toBeGreaterThan(200);
 
-	// The docs grove's own sign, opened by clicking its post.
-	await page.waitForTimeout(500);
+	// The docs grove's own sign, opened by clicking its post: the click is
+	// aimed from where the player stands, so the link's walk must be over.
+	await waitUntilStill(page);
 	const about = (await signSpots(page))["docs/about.seyn"] as Pos;
 	const canvasBox = await page.locator("canvas").first().boundingBox();
 	const me = (await state(page))?.playerPos;

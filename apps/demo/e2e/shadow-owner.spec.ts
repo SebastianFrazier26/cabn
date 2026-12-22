@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // The shadow realm (M2) end to end against a real `cabn serve --owner` of a
@@ -47,7 +48,7 @@ const FIXTURE = join(
 );
 const SHOTS_DIR = join(REPO, "assets", "generated", "review", "shadow-m3");
 const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
-const PORT = Number(process.env.CABN_SHADOW_E2E_PORT ?? 5043);
+const PORT = workerPort(Number(process.env.CABN_SHADOW_E2E_PORT ?? 5043));
 
 const HIDDEN_FILES: Record<string, string> = {
 	".env": "SHADOW_E2E_ENV=canary\n",

@@ -78,6 +78,9 @@ export function holdKey(page: Page, key: string, ms = 150): Promise<void> {
 	return holdKeys(page, [key], ms);
 }
 
+/** Stops a walk early, checked before every step. */
+type WalkUntil = () => Promise<boolean>;
+
 /**
  * Steers toward `target` in short key-bursts, re-reading position after each
  * and re-choosing which arrow keys to press. Movement speed is constant (see
@@ -91,7 +94,7 @@ export async function walkToward(
 	page: Page,
 	target: { x: number; y: number },
 	withinPx: number,
-	options: { maxMs?: number; burstMs?: number } = {},
+	options: { maxMs?: number; burstMs?: number; until?: WalkUntil } = {},
 ): Promise<void> {
 	const maxMs = scaled(options.maxMs ?? 60_000);
 	const maxBurstMs = options.burstMs ?? 100;
@@ -103,6 +106,7 @@ export async function walkToward(
 	const deadline = Date.now() + maxMs;
 
 	while (Date.now() < deadline) {
+		if (await options.until?.()) return;
 		const pos = (await getStoreState(page))?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
@@ -144,6 +148,7 @@ export async function walkToward(
 			if (dist <= CLICK_HANDOVER_MIN_PX) return;
 			return clickWalkToward(page, target, withinPx, {
 				maxMs: options.maxMs ?? 60_000,
+				...(options.until ? { until: options.until } : {}),
 			});
 		}
 	}
@@ -173,15 +178,76 @@ export async function enterSampleWorld(
 	await page.goto(options.query ? `/?e2e=1&${options.query}` : "/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKeys(page, ["Enter"], 150);
+	await enterSampleCabin(page);
+	await page.waitForTimeout(settleMs);
+}
+
+/** The sample-project cabin on the shelf, and ShelfScene's CABIN_ENTER_RADIUS (70) less a margin. */
+const SAMPLE_CABIN = { x: 0, y: -480 };
+const CABIN_ENTER_WITHIN_PX = 50;
+
+/**
+ * From the shelf, into the sample-project cabin: stands still within Enter's
+ * reach, presses Enter and waits out the world load. For specs that do their
+ * own goto (routes, a check on the shelf first); the rest use enterSampleWorld.
+ */
+export async function enterSampleCabin(page: Page): Promise<void> {
+	// On a laggy runner walkToward hands over to click-walking, and its click
+	// toward the cabin lands on the cabin, whose arrival goes in by itself.
+	// Walking on after that would steer the world's player to the shelf's
+	// coordinates, so the walk stops the moment the entry starts.
+	const entering = async () => {
+		const s = await getStoreState(page);
+		return s?.activeWorldBase != null || s?.loading?.active === true;
+	};
+	// The shelf's own load holds the loading flag too; past it, the flag means
+	// the entry.
+	await waitForLoadIdle(page);
+	await standWithin(page, SAMPLE_CABIN, CABIN_ENTER_WITHIN_PX, {
+		until: entering,
+	});
+	if (!(await entering())) await holdKeys(page, ["Enter"], 150);
 	await expect
 		.poll(async () => (await getStoreState(page))?.activeWorldBase, {
 			timeout: WORLD_LOAD_TIMEOUT_MS,
 		})
 		.not.toBeNull();
 	await waitForLoadIdle(page);
-	await page.waitForTimeout(settleMs);
+}
+
+/**
+ * Brings the player to rest within `radiusPx` of `target`, for a key that acts
+ * on where the player stands (Enter at a door, Esc at a landing). walkToward
+ * alone doesn't promise that: on a slow runner it hands back "near enough"
+ * (up to CLICK_HANDOVER_MIN_PX away) after repeated overshoot, and a
+ * click-walk or summoned walk still under way keeps carrying the player off
+ * after it returns. So: wait for the player to stop, check, and walk again
+ * with shorter bursts until they stop inside the radius.
+ */
+export async function standWithin(
+	page: Page,
+	target: { x: number; y: number },
+	radiusPx: number,
+	options: { maxMs?: number; until?: WalkUntil } = {},
+): Promise<{ x: number; y: number } | undefined> {
+	const deadline = Date.now() + scaled(options.maxMs ?? 90_000);
+	let burstMs = 100;
+	let pos: { x: number; y: number } | undefined;
+	while (Date.now() < deadline) {
+		if (await options.until?.()) return pos;
+		await waitUntilStill(page);
+		pos = (await getStoreState(page))?.playerPos;
+		if (pos && Math.hypot(target.x - pos.x, target.y - pos.y) <= radiusPx)
+			return pos;
+		await walkToward(page, target, radiusPx / 2, {
+			burstMs,
+			...(options.until ? { until: options.until } : {}),
+		});
+		burstMs = Math.max(30, burstMs / 2);
+	}
+	throw new Error(
+		`standWithin: never came to rest within ${radiusPx}px of (${target.x}, ${target.y}); last ${JSON.stringify(pos)}`,
+	);
 }
 
 /**
@@ -196,7 +262,7 @@ export async function clickWalkToward(
 	page: Page,
 	target: { x: number; y: number },
 	withinPx: number,
-	options: { maxMs?: number } = {},
+	options: { maxMs?: number; until?: WalkUntil } = {},
 ): Promise<void> {
 	const maxMs = scaled(options.maxMs ?? 60_000);
 	await waitForLoadIdle(page);
@@ -208,6 +274,7 @@ export async function clickWalkToward(
 
 	let last: { x: number; y: number } | undefined;
 	while (Date.now() < deadline) {
+		if (await options.until?.()) return;
 		const pos = (await getStoreState(page))?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
