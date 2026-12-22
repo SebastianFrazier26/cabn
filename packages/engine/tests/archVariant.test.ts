@@ -4,8 +4,10 @@ import type { PortalFile } from "@cabn/world-schema";
 import { describe, expect, test } from "vitest";
 import {
 	ARCH_VARIANTS,
+	type ArchVariant,
 	archVariantFor,
 	archVariantFrame,
+	groupByArchVariant,
 } from "../src/systems/archVariant.js";
 
 function file(
@@ -119,5 +121,21 @@ describe("archVariantFrame", () => {
 		expect(index.variants.map((v) => v.frame)).toEqual(
 			ARCH_VARIANTS.map((_, i) => i),
 		);
+	});
+});
+
+describe("groupByArchVariant", () => {
+	test("puts same-kind arches side by side, docs first, plain arches last, order kept within a kind", () => {
+		const kinds: Record<string, ArchVariant> = {
+			"a.ts": "typescript",
+			"b.json": "config",
+			"c.ts": "typescript",
+			x: "generic",
+			"README.md": "readme",
+			"d.json": "config",
+		};
+		expect(
+			groupByArchVariant(Object.keys(kinds), (id) => kinds[id] ?? "generic"),
+		).toEqual(["README.md", "a.ts", "c.ts", "b.json", "d.json", "x"]);
 	});
 });

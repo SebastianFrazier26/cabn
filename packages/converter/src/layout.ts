@@ -62,6 +62,10 @@ function jitter(id: string): LayoutPosition {
 	};
 }
 
+function ringMinRadius(node: LayoutTreeNode): number {
+	return Math.max(PORTAL_RING_MIN_RADIUS_PX, node.minRingRadius ?? 0);
+}
+
 interface NodeInfo {
 	node: LayoutTreeNode;
 	depth: number;
@@ -78,13 +82,12 @@ function collectInfo(
 	depth: number,
 	parent: NodeInfo | undefined,
 	out: NodeInfo[],
+	degree: ReadonlyMap<string, number> | undefined,
 ): NodeInfo {
-	const clearingRadius = Math.max(
-		estimatedClearingRadius(
-			Math.max(node.weight, 0),
-			node.children.length + (parent ? 1 : 0),
-		),
-		(node.minRingRadius ?? 0) + CLEARING_OUTER_MARGIN_PX,
+	const clearingRadius = estimatedClearingRadius(
+		Math.max(node.weight, 0),
+		degree?.get(node.id) ?? node.children.length + (parent ? 1 : 0),
+		ringMinRadius(node),
 	);
 	const info: NodeInfo = {
 		node,
@@ -97,7 +100,7 @@ function collectInfo(
 	};
 	out.push(info);
 	info.children = node.children.map((child) =>
-		collectInfo(child, depth + 1, info, out),
+		collectInfo(child, depth + 1, info, out, degree),
 	);
 	return info;
 }
@@ -395,11 +398,20 @@ function assignSectors(info: NodeInfo, demand: Map<NodeInfo, number>): void {
 // arches off path ribbons), so its ring radius depends on the cluster's path
 // count ("degree": its children plus the path in from its parent) as well as
 // its file count. This is portalRing.ts's portalRingBaseRadius(), duplicated
-// for the reason above; the engine may still grow a ring past it when a
-// cluster's actual paths bunch up on one side.
+// for the reason above.
+//
+// 2026-12-21 (owner ruling on PR #58, "a and b"): the engine no longer grows
+// a ring past this budget; arches that don't fit the outer ring go on inner
+// rings, a spider web (portalRingBudgetRadius estimates it). The budget
+// itself (clusterBudgetRadius) is worked out from the laid-out positions in
+// computeLayout(): the real angles of a hub's paths, and gates where other
+// clusters' roads pass through the clearing. Each function below mirrors
+// the engine's systems/portalRing.ts one of the same name;
+// engine/tests/portalRing.test.ts checks they agree.
 const ARCH_SLOT_PX = 192; // PORTAL_ARCH_FRAME_SIZE (256) * WORLD_PORTAL_SCALE (0.75), render/scale.ts
 const PATH_GATE_PX = 96;
 const PORTAL_RING_MIN_RADIUS_PX = 180;
+export const WEB_INNER_MIN_RADIUS_PX = 360;
 const CLEARING_OUTER_MARGIN_PX = 90;
 export const CLEARING_GAP_PX = 60; // visible gap between two clearings' *edges*, not just their centers
 // The engine's systems/heroPortal.ts HERO_ROOT_MIN_RING_RADIUS_PX: a hero
@@ -410,14 +422,202 @@ export const HERO_ROOT_MIN_RING_RADIUS_PX = 384;
 export function portalRingBaseRadius(
 	portalCount: number,
 	pathCount: number,
+	minRadius: number = PORTAL_RING_MIN_RADIUS_PX,
 ): number {
-	if (portalCount <= 0) return PORTAL_RING_MIN_RADIUS_PX;
+	if (portalCount <= 0) return minRadius;
 	const circumference =
 		pathCount <= 0
 			? portalCount * ARCH_SLOT_PX
 			: pathCount *
 				(Math.ceil(portalCount / pathCount) * ARCH_SLOT_PX + PATH_GATE_PX);
-	return Math.max(PORTAL_RING_MIN_RADIUS_PX, circumference / (Math.PI * 2));
+	return Math.max(minRadius, circumference / (Math.PI * 2));
+}
+
+export function webRingRadii(
+	outer: number,
+	minRadius: number = PORTAL_RING_MIN_RADIUS_PX,
+): number[] {
+	const gap = ARCH_SLOT_PX + PATH_GATE_PX;
+	const inner = Math.max(WEB_INNER_MIN_RADIUS_PX, minRadius);
+	const radii = [outer];
+	for (let r = outer - gap; r >= inner; r -= gap) radii.push(r);
+	return radii;
+}
+
+function estimatedRingCapacity(radius: number, gateCount: number): number {
+	const circumference = Math.PI * 2 * radius;
+	if (gateCount <= 0) return Math.floor(circumference / ARCH_SLOT_PX);
+	return (
+		gateCount *
+		Math.max(
+			0,
+			Math.floor((circumference / gateCount - PATH_GATE_PX) / ARCH_SLOT_PX),
+		)
+	);
+}
+
+const BUDGET_SEARCH_STEPS = 50;
+
+export function portalRingBudgetRadius(
+	portalCount: number,
+	gateCount: number,
+	minRadius: number = PORTAL_RING_MIN_RADIUS_PX,
+): number {
+	if (portalCount <= 0) return minRadius;
+	const fits = (outer: number) =>
+		webRingRadii(outer, minRadius).reduce(
+			(sum, r) => sum + estimatedRingCapacity(r, gateCount),
+			0,
+		) >= portalCount;
+	if (fits(minRadius)) return minRadius;
+	let lo = minRadius;
+	let hi = portalRingBaseRadius(portalCount, gateCount, minRadius) + 1;
+	for (let i = 0; i < BUDGET_SEARCH_STEPS; i++) {
+		const mid = (lo + hi) / 2;
+		if (fits(mid)) hi = mid;
+		else lo = mid;
+	}
+	return hi;
+}
+
+export interface LayoutRoad {
+	from: LayoutPosition;
+	to: LayoutPosition;
+}
+
+function distanceToSegment(p: LayoutPosition, road: LayoutRoad): number {
+	const dx = road.to.x - road.from.x;
+	const dy = road.to.y - road.from.y;
+	const lengthSq = dx * dx + dy * dy;
+	const t =
+		lengthSq > 0
+			? Math.max(
+					0,
+					Math.min(
+						1,
+						((p.x - road.from.x) * dx + (p.y - road.from.y) * dy) / lengthSq,
+					),
+				)
+			: 0;
+	return Math.hypot(p.x - (road.from.x + t * dx), p.y - (road.from.y + t * dy));
+}
+
+// Ring sampling step (px of arc) when finding where a passing road blocks it.
+const ROAD_SAMPLE_PX = 8;
+
+function throughRoadGateAngles(
+	center: LayoutPosition,
+	radius: number,
+	roads: readonly LayoutRoad[],
+): number[] {
+	const TAU = Math.PI * 2;
+	const normalize = normalizeAngle;
+	const clearance = (ARCH_SLOT_PX + PATH_GATE_PX) / 2;
+	const near = roads.filter(
+		(road) => distanceToSegment(center, road) < radius + clearance,
+	);
+	if (near.length === 0 || radius <= 0) return [];
+	const samples = Math.max(16, Math.ceil((TAU * radius) / ROAD_SAMPLE_PX));
+	const step = TAU / samples;
+	const blocked = Array.from({ length: samples }, (_, i) => {
+		const p = {
+			x: center.x + Math.cos(i * step) * radius,
+			y: center.y + Math.sin(i * step) * radius,
+		};
+		return near.some((road) => distanceToSegment(p, road) < clearance);
+	});
+	if (blocked.every(Boolean)) {
+		const count = Math.max(1, Math.ceil((TAU * radius) / (2 * clearance)));
+		return Array.from({ length: count }, (_, i) => (TAU * i) / count);
+	}
+	const first = blocked.indexOf(false);
+	const gates: number[] = [];
+	let runStart = -1;
+	for (let k = 1; k <= samples; k++) {
+		const i = (first + k) % samples;
+		if (blocked[i] && runStart < 0) runStart = first + k;
+		if (!blocked[i] && runStart >= 0) {
+			const startPx = runStart * step * radius;
+			const endPx = (first + k - 1) * step * radius;
+			const length = endPx - startPx;
+			if (length <= 2 * clearance) {
+				gates.push(normalize((startPx + endPx) / 2 / radius));
+			} else {
+				const count = Math.ceil(length / (2 * clearance)) + 1;
+				for (let g = 0; g < count; g++) {
+					const at =
+						startPx + clearance + ((length - 2 * clearance) * g) / (count - 1);
+					gates.push(normalize(at / radius));
+				}
+			}
+			runStart = -1;
+		}
+	}
+	return gates;
+}
+
+function gatedCapacity(gates: readonly number[], radius: number): number {
+	if (gates.length === 0)
+		return Math.floor((Math.PI * 2 * radius) / ARCH_SLOT_PX);
+	let capacity = 0;
+	gates.forEach((start, i) => {
+		const end =
+			i + 1 < gates.length
+				? (gates[i + 1] ?? 0)
+				: (gates[0] ?? 0) + Math.PI * 2;
+		capacity += Math.floor(
+			Math.max(0, (end - start) * radius - PATH_GATE_PX) / ARCH_SLOT_PX,
+		);
+	});
+	return capacity;
+}
+
+function normalizeAngle(angle: number): number {
+	const TAU = Math.PI * 2;
+	return ((angle % TAU) + TAU) % TAU;
+}
+
+function webGates(
+	pathAnglesRad: readonly number[],
+	center: LayoutPosition,
+	radius: number,
+	throughRoads: readonly LayoutRoad[],
+): number[] {
+	return [
+		...new Set([
+			...pathAnglesRad.map(normalizeAngle),
+			...throughRoadGateAngles(center, radius, throughRoads),
+		]),
+	].sort((a, b) => a - b);
+}
+
+const BUDGET_STEP_PX = 4;
+const BUDGET_MAX_STEPS = 2000;
+
+export function clusterBudgetRadius(
+	portalCount: number,
+	pathAnglesRad: readonly number[],
+	center: LayoutPosition,
+	throughRoads: readonly LayoutRoad[],
+	minRadius: number = PORTAL_RING_MIN_RADIUS_PX,
+): number {
+	let radius = portalRingBudgetRadius(
+		portalCount,
+		new Set(pathAnglesRad.map(normalizeAngle)).size,
+		minRadius,
+	);
+	if (portalCount <= 0) return radius;
+	for (let step = 0; step < BUDGET_MAX_STEPS; step++) {
+		let held = 0;
+		for (const r of webRingRadii(radius, minRadius))
+			held += gatedCapacity(
+				webGates(pathAnglesRad, center, r, throughRoads),
+				r,
+			);
+		if (held >= portalCount) return radius;
+		radius += BUDGET_STEP_PX;
+	}
+	return radius;
 }
 
 // This is the clearing ellipse's half-WIDTH. Since 2026-09-29 the engine
@@ -430,9 +630,11 @@ export const CLEARING_HEIGHT_OVERSHOOT_PX = 18;
 export function estimatedClearingRadius(
 	portalCount: number,
 	pathCount: number,
+	minRadius: number = PORTAL_RING_MIN_RADIUS_PX,
 ): number {
 	return (
-		portalRingBaseRadius(portalCount, pathCount) + CLEARING_OUTER_MARGIN_PX
+		portalRingBudgetRadius(portalCount, pathCount, minRadius) +
+		CLEARING_OUTER_MARGIN_PX
 	);
 }
 
@@ -497,12 +699,83 @@ function enforceMinimumSeparation(
 	}
 }
 
-/** Pure: identical tree in -> identical positions out, every time. */
+export interface LayoutEdge {
+	from: string;
+	to: string;
+}
+
+// Each pass can only grow a clearing; the published worlds settle within
+// four (measured 2026-12-21). The cap only bounds a pathological input.
+const ROAD_BUDGET_PASSES = 12;
+
+/**
+ * Grows each clearing to its engine budget at the current positions (its
+ * paths' real angles, and the roads passing through it without ending
+ * there) and re-spaces until no clearing grows: the engine then works out
+ * the same budgets from the same positions.
+ */
+function budgetClearings(
+	out: Map<string, LayoutPosition>,
+	requiredGap: Map<string, number>,
+	infos: readonly NodeInfo[],
+	edges: readonly LayoutEdge[],
+	rootId: string,
+): void {
+	for (let pass = 0; pass < ROAD_BUDGET_PASSES; pass++) {
+		let grew = false;
+		for (const info of infos) {
+			const id = info.node.id;
+			const center = out.get(id);
+			if (!center) continue;
+			const roads: LayoutRoad[] = [];
+			const pathAngles: number[] = [];
+			for (const e of edges) {
+				const from = out.get(e.from);
+				const to = out.get(e.to);
+				if (!from || !to) continue;
+				if (e.from === id || e.to === id) {
+					const other = e.from === id ? to : from;
+					pathAngles.push(Math.atan2(other.y - center.y, other.x - center.x));
+				} else roads.push({ from, to });
+			}
+			const needed =
+				clusterBudgetRadius(
+					Math.max(info.node.weight, 0),
+					pathAngles,
+					center,
+					roads,
+					ringMinRadius(info.node),
+				) + CLEARING_OUTER_MARGIN_PX;
+			if (needed > (requiredGap.get(id) ?? 0)) {
+				requiredGap.set(id, needed);
+				grew = true;
+			}
+		}
+		if (!grew) return;
+		enforceMinimumSeparation(out, requiredGap, rootId);
+	}
+}
+
+/**
+ * Pure: identical tree in -> identical positions out, every time. `edges`
+ * are the world's actual paths (annex trails included), when the caller has
+ * them: clearings are then sized for their real path count and for the
+ * roads that pass through them.
+ */
 export function computeLayout(
 	root: LayoutTreeNode,
+	edges?: readonly LayoutEdge[],
 ): Map<string, LayoutPosition> {
+	let degree: Map<string, number> | undefined;
+	if (edges) {
+		degree = new Map();
+		for (const e of edges) {
+			degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
+			degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
+		}
+	}
 	const infos: NodeInfo[] = [];
-	const rootInfo = collectInfo(root, 0, undefined, infos);
+	const rootInfo = collectInfo(root, 0, undefined, infos, degree);
 	const infoOf = new Map(infos.map((i) => [i.node, i]));
 	const { radiusOf: solved, demand } = solveRadii(rootInfo, infos);
 	rootInfo.sectorStart = 0;
@@ -538,5 +811,6 @@ export function computeLayout(
 	};
 	visit(root);
 	enforceMinimumSeparation(out, requiredGap, root.id);
+	if (edges) budgetClearings(out, requiredGap, infos, edges, root.id);
 	return out;
 }

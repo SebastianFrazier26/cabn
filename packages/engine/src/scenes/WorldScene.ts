@@ -174,7 +174,6 @@ import {
 	HERO_GLOW_ALPHA_MIN,
 	HERO_GLOW_PULSE_MS,
 	HERO_GLOW_SCALE,
-	HERO_ROOT_MIN_RING_RADIUS_PX,
 	heroAngle,
 	heroPosition,
 	heroSpawnPosition,
@@ -200,10 +199,7 @@ import {
 	unionRect,
 	urlArchClickAction,
 } from "../systems/portalFx.js";
-import {
-	layoutPortalRing,
-	type PortalRingSizes,
-} from "../systems/portalRing.js";
+import type { PortalRingSizes, ThroughRoad } from "../systems/portalRing.js";
 import { createPositionThrottle } from "../systems/positionThrottle.js";
 import { PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
@@ -238,6 +234,7 @@ import {
 } from "../systems/sceneTransition.js";
 import { subtleTint, type Theme, themeFromSeed } from "../systems/theme.js";
 import { activeFocusOwner } from "../systems/uiFocus.js";
+import { layoutWorldArches } from "../systems/worldArches.js";
 import {
 	type ActiveWorldLayer,
 	DEFAULT_SKIN,
@@ -2133,61 +2130,48 @@ export class WorldScene extends Phaser.Scene {
 	/** Fills portalWorldPos without creating any sprites — drawGround()'s scatter exclusions need real portal positions before drawPortals() itself runs (see create()'s ordering comment). */
 	private computePortalPositions(): void {
 		const root = this.rootCluster();
+		// Variants come from the base world's files too: an exclusive layer
+		// drops them from portalsById, which would regroup (and so move) the
+		// base arch spots it keeps in place.
+		const files = new Map(
+			[...this.baseManifest.portals, ...this.manifest.portals].map((p) => [
+				p.id,
+				p.file,
+			]),
+		);
+		const arches = layoutWorldArches({
+			clusters: this.manifest.clusters,
+			ringPaths: (id) => this.ringPaths(id),
+			throughRoads: (id) => this.throughRoads(id),
+			heroPortalId: this.heroPortalId,
+			variantOf: (id) => {
+				const file = files.get(id);
+				return file ? archVariantFor(file) : "generic";
+			},
+			sizes: PORTAL_RING_SIZES,
+		});
 		for (const cluster of this.manifest.clusters) {
-			const pathAngles: number[] = [];
-			for (const path of this.ringPaths(cluster.id)) {
-				if (path.from !== cluster.id && path.to !== cluster.id) continue;
-				const other = this.clustersById.get(
-					path.from === cluster.id ? path.to : path.from,
-				);
-				if (other)
-					pathAngles.push(
-						Math.atan2(
-							other.pos.y - cluster.pos.y,
-							other.pos.x - cluster.pos.x,
-						),
-					);
-			}
-			const hero =
-				cluster === root && this.heroPortalId !== null
-					? this.heroPortalId
-					: null;
-			const ringIds = hero
-				? cluster.portalIds.filter((id) => id !== hero)
-				: cluster.portalIds;
-			const ring = layoutPortalRing(
-				ringIds.length,
-				pathAngles,
-				hero
-					? {
-							...PORTAL_RING_SIZES,
-							minRadiusPx: Math.max(
-								PORTAL_RING_SIZES.minRadiusPx,
-								HERO_ROOT_MIN_RING_RADIUS_PX,
-							),
-						}
-					: PORTAL_RING_SIZES,
-			);
-			this.portalRingRadii.set(cluster.id, ring.radius);
+			const laid = arches.get(cluster.id);
+			if (!laid) continue;
+			const { web } = laid;
+			const radiusX = web.radius + CLEARING_OUTER_MARGIN;
+			this.portalRingRadii.set(cluster.id, web.radius);
 			this.clearingRadiiY.set(
 				cluster.id,
-				clearingRadiusYForRing(
-					ring.radius,
-					ring.angles,
-					ring.radius + CLEARING_OUTER_MARGIN,
+				web.ringRadii.reduce(
+					(ry, r, k) =>
+						Math.max(
+							ry,
+							clearingRadiusYForRing(r, web.ringAngles[k] ?? [], radiusX),
+						),
+					radiusX * GROUND_RADIUS_Y_RATIO,
 				),
 			);
-			ringIds.forEach((portalId, index) => {
-				const angle = ring.angles[index] ?? 0;
-				this.portalWorldPos.set(portalId, {
-					x: cluster.pos.x + Math.cos(angle) * ring.radius,
-					y: cluster.pos.y + Math.sin(angle) * ring.radius,
-				});
-			});
-			if (hero) {
-				this.heroAngleRad = heroAngle(pathAngles);
+			for (const [id, pos] of laid.positions) this.portalWorldPos.set(id, pos);
+			if (cluster === root && this.heroPortalId !== null) {
+				this.heroAngleRad = heroAngle(laid.pathAngles);
 				this.portalWorldPos.set(
-					hero,
+					this.heroPortalId,
 					heroPosition(cluster.pos, this.heroAngleRad),
 				);
 			}
@@ -3472,6 +3456,19 @@ export class WorldScene extends Phaser.Scene {
 		this.portalsInRange = new Set();
 		this.portalEntryWait++;
 		this.layerPathBake = null;
+	}
+
+	/** Base roads that neither start nor end at this cluster, as straight segments; a layer's roads bend around rings that are not laid out yet, so they are left to the layer. */
+	private throughRoads(clusterId: string): ThroughRoad[] {
+		const roads: ThroughRoad[] = [];
+		for (const path of this.manifest.paths) {
+			if (path.from === clusterId || path.to === clusterId) continue;
+			if (this.layerSeam?.isLayerPath(path)) continue;
+			const from = this.clustersById.get(path.from);
+			const to = this.clustersById.get(path.to);
+			if (from && to) roads.push({ from: from.pos, to: to.pos });
+		}
+		return roads;
 	}
 
 	private ringPaths(clusterId: string): WorldPath[] {

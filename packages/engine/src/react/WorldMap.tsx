@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { StoreApi } from "zustand/vanilla";
 import type { CabnBus } from "../bridge/events.js";
 import type { CabnStore } from "../bridge/store.js";
@@ -8,7 +16,14 @@ import type { CommitChanges, RepoCommit } from "../systems/git/types.js";
 import { previewDockOpen } from "../systems/portalFx.js";
 import { activeFocusOwner, classifyFocus } from "../systems/uiFocus.js";
 import { LAYER_FALLBACK_COLOR } from "../systems/worldLayer.js";
-import { mapProjection, type WorldMapSummary } from "../systems/worldMap.js";
+import {
+	mapClearings,
+	mapProjection,
+	pixelDiscPoints,
+	placeMapLabels,
+	roadMonsters,
+	type WorldMapSummary,
+} from "../systems/worldMap.js";
 import { LoadingFallback } from "./LoadingOverlay.js";
 import { useCabnStore } from "./useCabnStore.js";
 import { useLoadingWhile } from "./useLoadingWhile.js";
@@ -260,9 +275,10 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 							</Suspense>
 						)}
 						<p style={{ padding: "0 12px", fontSize: 12 }}>
-							Gold: you · cyan squares: files · red: undefeated monsters ·
-							violet diamond: the rift (git history) · bright clearings:
-							visited. Select a file to walk there.
+							Gold: you · each clearing shows how many files it holds · red:
+							undefeated monsters · violet diamond: the rift (git history) ·
+							bright clearings: visited. Select a clearing or a file to walk
+							there.
 						</p>
 						<fieldset
 							aria-label="Map destinations"
@@ -289,6 +305,20 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 	);
 }
 
+// The meadow the world is drawn on (the world's own grass and cobble tones),
+// so the map reads as the game rather than as a chart over it.
+const MEADOW_INK = {
+	ground: "#5f9a43",
+	groundDots: "#6ead4d",
+	roadEdge: "#4a3b2a",
+	road: "#cdb98c",
+	edge: "#24391b",
+	visited: "#b5df74",
+	unvisited: "#3f6b30",
+	label: "#fff8e1",
+	monster: "#e0483e",
+};
+
 function MapDrawing({
 	map,
 	store,
@@ -304,151 +334,234 @@ function MapDrawing({
 	const visited = useCabnStore(store, (s) => s.visitedClusterIds);
 	const defeated = useCabnStore(store, (s) => s.defeatedMonsterIds);
 	const layerTokens = useCabnStore(store, (s) => s.layerUiTokens);
+	const patternId = useId();
 	const layerColor = toCssColor(
 		layerTokens?.accentPink ?? LAYER_FALLBACK_COLOR,
 	);
 	// A layer's HUD palette recolours the base world's clearings too; the
-	// green defaults are the normal world's meadow and would clash with it.
-	const baseInk = layerTokens
+	// meadow defaults are the normal world's and would clash with it.
+	const ink = layerTokens
 		? {
+				...MEADOW_INK,
+				ground: toCssColor(layerTokens.panelBodyAlt),
+				groundDots: toCssColor(layerTokens.panelBody),
 				visited: toCssColor(layerTokens.borderOuter),
 				unvisited: toCssColor(layerTokens.panelBody),
-				rim: toCssColor(layerTokens.textSecondary),
-				portal: toCssColor(layerTokens.accentYellow),
+				edge: toCssColor(layerTokens.textSecondary),
 			}
-		: {
-				visited: "#668763",
-				unvisited: "#354a3d",
-				rim: "#a1b58b",
-				portal: "#71d6d9",
-			};
+		: MEADOW_INK;
 	const width = large ? 720 : 200;
 	const height = large ? 400 : 140;
 	const project = useMemo(
 		() => mapProjection(map, width, height),
 		[map, width, height],
 	);
+	const clearings = useMemo(
+		() =>
+			mapClearings(map, defeated, highlight).map((c) => ({
+				...c,
+				center: project(c.pos),
+				r: large
+					? c.portalCount > 0
+						? Math.min(13, 7.5 + 0.9 * Math.sqrt(c.portalCount))
+						: 5
+					: c.portalCount > 0
+						? 4
+						: 3,
+				weight: c.portalCount,
+			})),
+		[map, defeated, highlight, project, large],
+	);
+	const labels = useMemo(
+		() => (large ? placeMapLabels(clearings) : []),
+		[clearings, large],
+	);
+	const strays = useMemo(() => roadMonsters(map, defeated), [map, defeated]);
+	const px = large ? 2 : 1;
+	// A fixed id repeats when the minimap and the open map are both mounted.
+	// useId's own punctuation is stripped so the
+	// url(#...) reference stays a plain name.
+	const pattern = `cabn-meadow-${patternId.replace(/[^\w-]/g, "")}`;
+	const font = { fontFamily: "var(--cabn-font-display)" };
 	return (
 		<svg
 			viewBox={`0 0 ${width} ${height}`}
 			role="img"
 			aria-label={large ? "World layout" : "Minimap layout"}
-			style={{
-				display: "block",
-				width: "100%",
-				background: "var(--cabn-bg-panel, #24352b)",
-			}}
+			shapeRendering="crispEdges"
+			style={{ display: "block", width: "100%", background: ink.ground }}
 		>
+			<defs>
+				<pattern
+					id={pattern}
+					width={8 * px}
+					height={8 * px}
+					patternUnits="userSpaceOnUse"
+				>
+					<rect
+						width={px}
+						height={px}
+						x={px}
+						y={2 * px}
+						fill={ink.groundDots}
+					/>
+					<rect
+						width={px}
+						height={px}
+						x={5 * px}
+						y={6 * px}
+						fill={ink.groundDots}
+					/>
+				</pattern>
+			</defs>
+			<rect width={width} height={height} fill={`url(#${pattern})`} />
 			{map.paths.map((p) => {
 				const from = project(p.from);
 				const to = project(p.to);
+				const key = `${p.from.x}:${p.from.y}:${p.to.x}:${p.to.y}:${p.kind}`;
 				return (
-					<line
-						key={`${p.from.x}:${p.from.y}:${p.to.x}:${p.to.y}:${p.kind}`}
-						x1={from.x}
-						y1={from.y}
-						x2={to.x}
-						y2={to.y}
-						stroke={p.layer ? layerColor : "#b3a178"}
-						strokeWidth={large ? 3 : 1}
-						strokeDasharray={p.kind === "import" ? "4 3" : undefined}
-					/>
-				);
-			})}
-			{map.clusters.map((c) => {
-				const p = project(c.pos);
-				return (
-					<g key={c.id}>
-						<circle
-							cx={p.x}
-							cy={p.y}
-							r={large ? 24 : 9}
-							fill={
-								visited.includes(c.id) ? baseInk.visited : baseInk.unvisited
-							}
-							stroke={c.layer ? layerColor : baseInk.rim}
-							strokeWidth={c.layer ? 3 : 1}
-							data-layer={c.layer ? "" : undefined}
+					<g key={key}>
+						<line
+							x1={from.x}
+							y1={from.y}
+							x2={to.x}
+							y2={to.y}
+							stroke={ink.roadEdge}
+							strokeWidth={large ? 6 : 3}
 						/>
-						<title>
-							{c.label}
-							{visited.includes(c.id) ? " (visited)" : " (unvisited)"}
-						</title>
-						{large && (
-							<text
-								x={p.x}
-								y={p.y - 28}
-								textAnchor="middle"
-								fill="#f4ead2"
-								fontSize={12}
-							>
-								{c.label}
-							</text>
-						)}
+						<line
+							x1={from.x}
+							y1={from.y}
+							x2={to.x}
+							y2={to.y}
+							stroke={p.layer ? layerColor : ink.road}
+							strokeWidth={large ? 3 : 1}
+							strokeDasharray={p.kind === "import" ? "4 3" : undefined}
+						/>
 					</g>
 				);
 			})}
-			{map.portals.map((p) => {
-				const point = project(p.pos);
-				const changed = highlight?.has(p.id) ?? false;
+			{clearings.map((c) => {
+				const isVisited = visited.includes(c.id);
+				const { x, y } = c.center;
+				const walkTo = c.firstPortalId;
 				return (
-					<g key={p.id}>
-						{changed && (
-							<circle
-								data-testid="map-portal-changed"
-								data-portal-id={p.id}
-								cx={point.x}
-								cy={point.y}
-								r={11}
+					<g key={c.id}>
+						{c.changed.length > 0 && (
+							<polygon
+								data-testid="map-cluster-changed"
+								data-cluster-id={c.id}
+								data-portal-ids={JSON.stringify(c.changed)}
+								points={pixelDiscPoints(x, y, c.r + 5, px)}
 								fill="none"
 								stroke="#ffd23f"
 								strokeWidth={3}
 							/>
 						)}
-						{/* Mouse-only: a pointer-clickable dot standing in for the matching
-						    HTML destination button below, which is the real keyboard/AT
-						    path — no role or key handler, so this plain onClick never
-						    surfaces as an interactive node in the accessibility tree (axe
-						    flagged the previous role="button" version as nested-interactive
-						    inside the svg's own role="img"). */}
-						{/* biome-ignore lint/a11y/noStaticElementInteractions: mouse-only convenience duplicate; the same destination is a real, focusable <button> in the fieldset below. */}
-						<rect
-							data-testid={large ? "map-portal" : undefined}
-							data-portal-id={p.id}
-							data-layer={p.layer ? "" : undefined}
-							x={point.x - 5}
-							y={point.y - 5}
-							width={10}
-							height={10}
-							fill={p.layer ? layerColor : baseInk.portal}
-							style={{ cursor: "pointer" }}
-							onClick={() => {
-								if (store.getState().guideOpen) return;
-								store.getState().setMapOpen(false);
-								bus.emit("tool:walk-to-portal", { portalId: p.id });
-							}}
-						/>
-						<title>{p.label}</title>
+						{/* Mouse-only: a pointer-clickable stand-in for the HTML
+						    destination buttons below, which are the real keyboard/AT
+						    path — no role or key handler, so it never surfaces as an
+						    interactive node inside the svg's role="img" (axe flagged
+						    nested-interactive). */}
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: mouse-only convenience duplicate; every file is a real, focusable <button> in the fieldset below. */}
+						<polygon
+							data-testid={large ? "map-cluster" : undefined}
+							data-cluster-id={c.id}
+							data-portal-count={c.portalCount}
+							data-layer={c.layer ? "" : undefined}
+							points={pixelDiscPoints(x, y, c.r, px)}
+							fill={isVisited ? ink.visited : ink.unvisited}
+							stroke={c.layer ? layerColor : ink.edge}
+							strokeWidth={c.layer ? 3 : px}
+							style={walkTo ? { cursor: "pointer" } : undefined}
+							onClick={
+								walkTo
+									? () => {
+											if (store.getState().guideOpen) return;
+											store.getState().setMapOpen(false);
+											bus.emit("tool:walk-to-portal", { portalId: walkTo });
+										}
+									: undefined
+							}
+						>
+							<title>
+								{c.label}: {c.portalCount}{" "}
+								{c.portalCount === 1 ? "file" : "files"}
+								{c.monsters > 0
+									? `, ${c.monsters} ${c.monsters === 1 ? "monster" : "monsters"}`
+									: ""}
+								{isVisited ? " (visited)" : " (unvisited)"}
+							</title>
+						</polygon>
+						{large && c.portalCount > 0 && (
+							<text
+								x={x}
+								y={y + 4}
+								textAnchor="middle"
+								fontSize={11}
+								fill={isVisited ? ink.edge : ink.label}
+								style={{ ...font, pointerEvents: "none" }}
+							>
+								{c.portalCount}
+							</text>
+						)}
+						{/* A pip, not a number: per-clearing monster counts were most of
+						    the map's remaining noise; the tooltip still gives the count. */}
+						{c.monsters > 0 && (
+							<rect
+								data-testid={large ? "map-monster" : undefined}
+								data-monsters={c.monsters}
+								x={x + c.r * 0.7 - (large ? 1 : 0)}
+								y={y - c.r * 0.7 - (large ? 5 : 2)}
+								width={large ? 6 : 3}
+								height={large ? 6 : 3}
+								fill={ink.monster}
+								stroke={large ? ink.edge : undefined}
+								strokeWidth={large ? 1 : 0}
+								style={{ pointerEvents: "none" }}
+							/>
+						)}
 					</g>
 				);
 			})}
-			{map.monsters
-				.filter((m) => !defeated.includes(m.id))
-				.map((m) => {
-					const p = project(m.pos);
-					return (
-						<g key={m.id}>
-							<circle
-								data-testid={large ? "map-monster" : undefined}
-								cx={p.x + 7}
-								cy={p.y - 7}
-								r={large ? 4 : 2}
-								fill="#ed7770"
-							/>
-							<title>{m.label}</title>
-						</g>
-					);
-				})}
+			{labels.map((l) => {
+				const c = clearings.find((k) => k.id === l.id);
+				return (
+					<text
+						key={l.id}
+						x={l.x}
+						y={l.y}
+						textAnchor="middle"
+						fontSize={11}
+						fill={ink.label}
+						stroke={ink.edge}
+						strokeWidth={3}
+						paintOrder="stroke"
+						style={{ ...font, pointerEvents: "none" }}
+					>
+						{c?.label}
+					</text>
+				);
+			})}
+			{strays.map((m) => {
+				const p = project(m.pos);
+				const s = large ? 7 : 3;
+				return (
+					<rect
+						key={m.id}
+						data-testid={large ? "map-monster" : undefined}
+						x={p.x - s / 2}
+						y={p.y - s / 2}
+						width={s}
+						height={s}
+						fill={ink.monster}
+						stroke={ink.edge}
+						strokeWidth={large ? 1 : 0}
+					>
+						<title>{m.label}</title>
+					</rect>
+				);
+			})}
 			{rift &&
 				(() => {
 					const r = project(rift);
@@ -470,7 +583,7 @@ function MapDrawing({
 	);
 }
 
-/** The only part of the map that follows the player; split out so a move re-renders one circle rather than every path, clearing and portal. */
+/** The only part of the map that follows the player; split out so a move re-renders one marker rather than every road and clearing. */
 function PlayerMarker({
 	store,
 	project,

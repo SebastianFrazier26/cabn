@@ -10,7 +10,7 @@ import {
 	CLEARING_GAP_PX,
 	CLEARING_HEIGHT_OVERSHOOT_PX,
 	estimatedClearingRadius,
-	portalRingBaseRadius,
+	portalRingBudgetRadius,
 } from "../src/layout.js";
 
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -76,7 +76,7 @@ describe("height overshoot the converter's layout absorbs", () => {
 			for (let paths = 0; paths <= 10; paths++) {
 				const rx = estimatedClearingRadius(portals, paths);
 				const ry = worstCaseClearingRadiusY(
-					portalRingBaseRadius(portals, paths),
+					portalRingBudgetRadius(portals, paths),
 					rx,
 				);
 				worst = Math.max(worst, ry - rx);
