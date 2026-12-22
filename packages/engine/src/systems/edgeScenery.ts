@@ -1371,17 +1371,13 @@ export function planFillerChunkForContext(
 		}
 		return items;
 	}
-	// Grown-bounds-only chunk: buildLazySceneryContext only leaves
-	// layerWorld/layerIndex null when the layer never grows the bounds, in
-	// which case chunkOverlapsBounds(base.bounds) is always true above (the
-	// layer's own bounds can only ever grow, never shrink, past the base's),
-	// so this branch is unreachable with either null — asserted, not guarded,
-	// so a real bug here throws instead of silently planning nothing.
-	if (!context.layerWorld || !context.layerIndex) {
-		throw new Error(
-			"planFillerChunkForContext: grown-bounds chunk requested but the context has no layer world",
-		);
-	}
+	// Grown-bounds-only chunk. buildLazySceneryContext leaves layerWorld null
+	// when the layer doesn't grow the bounds, and the streamer still asks for
+	// chunks past them (the camera's margin, the sky band): there is nothing
+	// to plan out there. This used to throw on the assumption that a layer
+	// always adds ground; inside a tower space a layer can add none at all
+	// (2026-12-22).
+	if (!context.layerWorld || !context.layerIndex) return [];
 	const items = planFillerChunk({
 		world: context.layerWorld,
 		keepoutIndex: context.layerIndex,

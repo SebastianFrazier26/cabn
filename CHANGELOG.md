@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-22 — Towers in the upside-down world
+
+- **A world layer inside a tower recolours the floor and leaves the hall standing** (owner ruling
+  2026-12-22). The castle floor stays the castle floor, tinted with the colour the layer already
+  gives the world (its ground tint, else its skyline tint, else its transition colour); the
+  layer's own art (arches, paths, monsters, light) is still the layer's; the walls, windows and
+  the sky behind them don't change (`interiorSkin` in `systems/towerSkin.ts`).
+- **A hidden folder under a tower with no files of its own goes inside that tower** (owner ruling
+  2026-12-22), hung off its landing; before, its nearest visible clearing was outside the tower,
+  so it stood outside too. The layer's per-space positions carry the clearing it hangs off there
+  (`spaces[].parent`).
+- **In the upside-down world every tower is its evil self**: blackstone walls, ember-lit door
+  and windows, a dark red roof and flag, and a reddish glare at its foot (new shadow art
+  `tower_{2,3,4}_body_nether`, `WorldSkin.tower.roofTint` and `.glow`).
+- Fixed: edge scenery threw ("grown-bounds chunk requested but the context has no layer world")
+  for a chunk past the bounds of a layer that adds no ground, which a layer inside a tower space
+  can do; there is now nothing to plan there.
+
 ## 2026-12-22 — Folders as towers, part 6: layers, universes and pets across spaces
 
 - **The owner's shadow layer shows inside towers.** A hidden folder appears in the space of the

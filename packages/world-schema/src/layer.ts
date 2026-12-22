@@ -59,6 +59,8 @@ const layerManifestShape = {
 				id: z.string(),
 				space: z.string(),
 				pos: PositionSchema,
+				/** What it hangs off there when that isn't its `paths` parent: a tower's hub or landing (a hidden folder under a tower with no files of its own). */
+				parent: z.string().optional(),
 			}),
 		)
 		.optional(),

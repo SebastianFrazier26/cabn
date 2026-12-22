@@ -555,6 +555,17 @@ describe("buildLazySceneryContext / planFillerChunkForContext", () => {
 		);
 	});
 
+	it("a chunk past the bounds of a layer that doesn't grow them plans nothing (it used to throw)", () => {
+		const world = sampleLazyWorld();
+		const layer: EdgeSceneryLayer = {
+			bounds: world.bounds,
+			circles: [],
+			segments: [],
+		};
+		const { context } = buildLazySceneryContext(world, layer);
+		expect(planFillerChunkForContext(context, 10_000, 10_000)).toEqual([]);
+	});
+
 	it("a layer only removes base items it stands on, never adds or moves any", () => {
 		const world = sampleLazyWorld();
 		const { context: noLayer } = buildLazySceneryContext(world, null);

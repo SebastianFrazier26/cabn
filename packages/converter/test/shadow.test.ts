@@ -254,6 +254,45 @@ describe("convertShadow in a towered world", () => {
 			).toBeGreaterThan(200);
 	});
 
+	test("a hidden folder under a tower with no files of its own goes inside it, off its landing", async () => {
+		const dir = await fixture({
+			"README.md": "# hi\n",
+			"cabn.json": JSON.stringify({
+				cabnConfigVersion: 1,
+				towers: { minFiles: 3 },
+			}),
+			"pkgs/alpha/a.ts": "export const a = 1;\n",
+			"pkgs/alpha/b.ts": "export const b = 2;\n",
+			"pkgs/beta/c.ts": "export const c = 3;\n",
+			"pkgs/.config/settings.json": "{}\n",
+		});
+		const bundle = await convert(new DirSource(dir), {
+			name: "w",
+			source: "w",
+			now: FIXED_NOW,
+		});
+		const base = JSON.parse(
+			bundle.get("world.json") as string,
+		) as WorldManifest;
+		const towers = parseTowers(
+			JSON.parse(bundle.get(TOWERS_FILENAME) as string),
+			base,
+		);
+		expect(towers?.towers.map((t) => t.id)).toEqual(["@tower/pkgs"]);
+		const delta = await convertShadow(new DirSource(dir), base, {
+			now: FIXED_NOW,
+			towers,
+		});
+		const config = delta.clusters.find((c) => c.path === "pkgs/.config");
+		// Flat world: it hangs off the root, its nearest visible clearing.
+		expect(delta.paths.find((p) => p.to === config?.id)?.from).toBe("root");
+		// Towered world: inside the pkgs tower, off its landing.
+		expect(delta.spaces?.find((s) => s.id === config?.id)).toMatchObject({
+			space: "@tower/pkgs",
+			parent: "@landing/@tower/pkgs",
+		});
+	});
+
 	test("without towers.json a layer has no spaces (the flat layout only)", async () => {
 		const { delta } = await both(await fixture(TOWERED));
 		expect(delta.spaces).toBeUndefined();

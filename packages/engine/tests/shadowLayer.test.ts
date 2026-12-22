@@ -366,6 +366,8 @@ describe("skin resolution", () => {
 				frameHeight: 32,
 				frames: 20,
 			},
+			roofTint: null,
+			glow: null,
 		};
 		const skin = { ...DEFAULT_SKIN, id: "towered", tower };
 		expect(skinTextures(skin).map((t) => t.key)).toEqual(["t2", "floor"]);

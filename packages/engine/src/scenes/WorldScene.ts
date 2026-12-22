@@ -247,6 +247,7 @@ import {
 	themeFromSeed,
 	towerTint,
 } from "../systems/theme.js";
+import { interiorSkin } from "../systems/towerSkin.js";
 import { isSpaceNode, route, spaceOfPortalId } from "../systems/towerSpaces.js";
 import { activeFocusOwner } from "../systems/uiFocus.js";
 import { type GroupSign, layoutWorldArches } from "../systems/worldArches.js";
@@ -275,12 +276,7 @@ import {
 	BONFIRE_IDLE_ANIM,
 	PORTAL_IDLE_ANIM,
 } from "./PreloadScene.js";
-import {
-	INTERIOR_SKIN,
-	LANDING_RADIUS,
-	TOWER_DOOR_RADIUS,
-	TowerSeam,
-} from "./towerSeam.js";
+import { LANDING_RADIUS, TOWER_DOOR_RADIUS, TowerSeam } from "./towerSeam.js";
 import { GroundRiser, WorldLayerSeam } from "./worldLayerSeam.js";
 
 export interface WorldSceneData {
@@ -658,9 +654,10 @@ export class WorldScene extends Phaser.Scene {
 			? WorldLayerSeam.create(this.baseManifest, layer)
 			: null;
 		this.manifest = this.layerSeam?.manifest ?? this.baseManifest;
-		this.skin =
-			this.layerSeam?.skin ??
-			(this.towerSeam?.interior ? INTERIOR_SKIN : DEFAULT_SKIN);
+		const layerSkin = this.layerSeam?.skin ?? null;
+		this.skin = this.towerSeam?.interior
+			? interiorSkin(layerSkin)
+			: (layerSkin ?? DEFAULT_SKIN);
 		this.layerSwitching = false;
 		this.resetWorldState();
 		this.worldBase = data.worldBase;
@@ -1209,6 +1206,19 @@ export class WorldScene extends Phaser.Scene {
 				alpha: 0.35,
 			});
 		}
+		const towerGlow = this.skin.tower?.glow;
+		if (towerGlow && this.towerSeam)
+			for (const cluster of this.manifest.clusters)
+				if (this.towerSeam.plotTower(cluster.id))
+					lights.push({
+						x: cluster.pos.x,
+						y: cluster.pos.y,
+						radiusPx: towerGlow.radiusPx,
+						color: towerGlow.color,
+						alpha: towerGlow.alpha,
+						flicker: true,
+						dayStrength: this.skin.dayGlowStrength ?? 0,
+					});
 		this.atmosphere = attachAtmosphere(this, this.store, {
 			lights,
 			reducedMotion,
@@ -2137,8 +2147,9 @@ export class WorldScene extends Phaser.Scene {
 					this,
 					cluster.pos,
 					tower,
-					towerTint(this.theme),
+					this.skin.tower?.roofTint ?? towerTint(this.theme),
 					2,
+					this.skin.tower?.exterior,
 				);
 				labelY = sprite.y + 6;
 			} else if (isRoot && this.towerArt && this.towerSeam?.interior) {
