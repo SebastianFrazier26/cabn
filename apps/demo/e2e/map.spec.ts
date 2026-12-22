@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
 import { expect, test } from "./cspGuard";
-import { enterSampleWorld, holdKey, scaled, walkToward } from "./helpers";
+import {
+	enterSampleCabin,
+	enterSampleWorld,
+	holdKey,
+	scaled,
+	standWithin,
+} from "./helpers";
 
 async function state(page: Page) {
 	return page.evaluate(() => {
@@ -23,7 +29,7 @@ async function state(page: Page) {
 test("map: movement, modal keys, typing, destinations and shelf lifecycle", async ({
 	page,
 }, testInfo) => {
-	test.setTimeout(scaled(120000));
+	test.setTimeout(scaled(180_000));
 	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -31,11 +37,8 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	await expect(page.locator("canvas")).toBeVisible();
 	await page.waitForTimeout(1500);
 	await expect(page.getByTestId("world-minimap")).toHaveCount(0);
-	await walkToward(page, { x: 0, y: -480 }, 45);
-	await holdKey(page, "Enter");
-	await expect(page.getByTestId("world-minimap")).toBeVisible({
-		timeout: scaled(20000),
-	});
+	await enterSampleCabin(page);
+	await expect(page.getByTestId("world-minimap")).toBeVisible();
 	await page.waitForTimeout(1200);
 	const spawn = (await state(page)).pos;
 	const marker = page.getByTestId("minimap-player");
@@ -70,7 +73,13 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	await input.press("m");
 	expect((await state(page)).open).toBe(false);
 	await page.keyboard.press("Escape");
-	await page.locator("canvas").click({ position: { x: 600, y: 400 } });
+	// Focus back off the search box. Not a click on the canvas: where the
+	// player stands by now varies with the arrow holds above, and a fixed
+	// spot sometimes lands on the welcome signpost, whose reader then takes
+	// the M.
+	await page.evaluate(() =>
+		(document.activeElement as HTMLElement | null)?.blur(),
+	);
 	await page.keyboard.press("m");
 	await expect(page.getByTestId("world-map")).toBeVisible();
 	// A clearing walks to its first file; clearings whose markers would
@@ -101,17 +110,28 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 		.locator(`[data-testid="map-cluster"][data-cluster-id="${pick.id}"]`)
 		.click();
 	await expect(page.getByTestId("world-map")).toHaveCount(0);
-	await expect
-		.poll(
-			async () => {
-				const { pos } = await state(page);
-				return Math.hypot(pos.x - target.pos.x, pos.y - target.pos.y);
-			},
-			{ timeout: scaled(20000) },
-		)
-		.toBeLessThan(110);
+	// The walk is frame-bound: on a loaded machine it can take well over 20s
+	// and still be on its way. Wait while it moves; fail only when it stops.
+	let last = (await state(page)).pos;
+	let lastMoved = Date.now();
+	const deadline = Date.now() + scaled(90_000);
+	let dist = Number.POSITIVE_INFINITY;
+	while (Date.now() < deadline) {
+		const { pos } = await state(page);
+		dist = Math.hypot(pos.x - target.pos.x, pos.y - target.pos.y);
+		if (dist < 110) break;
+		if (Math.hypot(pos.x - last.x, pos.y - last.y) > 1) lastMoved = Date.now();
+		else if (Date.now() - lastMoved > scaled(8_000)) break;
+		last = pos;
+		await page.waitForTimeout(250);
+	}
+	expect(dist, `the map walk stopped at ${JSON.stringify(last)}`).toBeLessThan(
+		110,
+	);
 	expect((await state(page)).mode).toBe("world");
-	await walkToward(page, spawn, 45);
+	// Esc only goes back to the shelf within 140px of the bonfire, so the
+	// map walk must be over and the player at rest by it.
+	await standWithin(page, spawn, 45);
 	await page.keyboard.press("m");
 	await expect(page.getByTestId("world-map")).toBeVisible();
 	await page.keyboard.press("Enter");

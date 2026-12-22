@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { scaled, walkToward } from "./helpers";
+import { enterSampleCabin, scaled } from "./helpers";
 
 // Portal-type arches: the overlay sheet loads from this build's own origin
 // without errors. With CABN_REVIEW_SHOTS=1 it also walks to one arch per
@@ -95,16 +95,7 @@ test("portal-type overlay sheet loads and world arches render", async ({
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	// A held press, not press(): the scene polls key state per frame.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 
 	expect(sheetStatuses).toContain(200);
@@ -131,10 +122,12 @@ test("portal-type overlay sheet loads and world arches render", async ({
 	await page.waitForTimeout(150);
 	await page.keyboard.up("Escape");
 	await expect.poll(overlayCount).toBe(0);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
+	// The shelf clears the last world's base as it starts; until then the
+	// entry helper would read the old world as the new entry.
+	await expect
+		.poll(async () => (await state(page))?.activeWorldBase ?? null)
+		.toBeNull();
+	await enterSampleCabin(page);
 	await expect
 		.poll(overlayCount, { timeout: scaled(10_000) })
 		.toBe(initialOverlayCount);

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // Regressions for two file-view bugs (2026-09-28):
 // - clicking an enchanted markdown line placed the caret by the raw-source
@@ -113,13 +113,7 @@ async function openWorld(page: Page) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 }
 

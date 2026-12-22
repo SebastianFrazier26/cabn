@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { waitUntilStill } from "./helpers";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // Regression for the 2026-09-29 "spellbook shows no text" bug: under a real
@@ -30,7 +31,7 @@ const FIXTURE = join(
 	"fixtures",
 	"serve-project",
 );
-const PORT = Number(process.env.CABN_SPELLBOOK_E2E_PORT ?? 5044);
+const PORT = workerPort(Number(process.env.CABN_SPELLBOOK_E2E_PORT ?? 5044));
 
 let serve: ChildProcess | undefined;
 let url: string;

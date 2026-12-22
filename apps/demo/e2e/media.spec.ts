@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, holdKeys, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, holdKeys, scaled } from "./helpers";
 
 // Media previews end to end: the converter shipped media/<hash> files and
 // media.json, the engine decodes/renders them in the dock and file view, and
@@ -196,13 +196,7 @@ test("media previews: image, audio, PDF, CSV and a sealed mismatch in the dock a
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 
 	// Night only matters for the review shots (the viewers are token-themed,
