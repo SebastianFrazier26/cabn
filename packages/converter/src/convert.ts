@@ -31,6 +31,7 @@ import {
 	ShowcaseFileSchema,
 	SIGN_INDEX_FILENAME,
 	sitePortalId,
+	TOWERS_FILENAME,
 	validateManifest,
 	type WorldChunk,
 	WorldChunkSchema,
@@ -69,6 +70,7 @@ import { buildCodePreview, buildImagePreview } from "./richPreview.js";
 import { buildSearchIndex, type SearchDoc } from "./search-index.js";
 import { buildSignIndex, isSeynPath } from "./signs.js";
 import type { FileSource, SourceEntry } from "./sources/types.js";
+import { buildTowers } from "./towers.js";
 import { buildClusterTree, buildDirTree } from "./tree.js";
 import {
 	DEFAULT_MAX_FILE_BYTES,
@@ -221,6 +223,12 @@ export interface ConvertOptions {
 	 * skips `.git` anyway). `github` absent means no network request.
 	 */
 	git?: GitHistoryInput & { github?: GithubNetwork };
+	/**
+	 * Folders as towers (towers.json): "auto" (the default; owner ruling
+	 * 2026-12-22, on as soon as it ships) applies cabn.json's `towers` block,
+	 * "off" writes no towers.json. world.json is identical either way.
+	 */
+	towers?: "auto" | "off";
 	/** Non-fatal notes for the host to print (e.g. why a repository's history was skipped). */
 	onWarning?: (message: string) => void;
 }
@@ -269,14 +277,29 @@ export async function convert(
 
 	const dirTree = buildDirTree(worldFiles);
 	const clusterTree = buildClusterTree(dirTree);
-	const { clusters, paths, fileClusterId } = buildClusters(clusterTree, {
-		maxFilesPerCluster:
-			opts.maxFilesPerCluster ?? DEFAULT_MAX_FILES_PER_CLUSTER,
+	const rootSizing = {
 		extraRootPortals: sites.length,
 		...(sites.some((s) => s.hero)
 			? { rootMinRingRadius: HERO_ROOT_MIN_RING_RADIUS_PX }
 			: {}),
-	});
+	};
+	const { clusters, paths, fileClusterId, groups } = buildClusters(
+		clusterTree,
+		{
+			maxFilesPerCluster:
+				opts.maxFilesPerCluster ?? DEFAULT_MAX_FILES_PER_CLUSTER,
+			...rootSizing,
+		},
+	);
+	const towers =
+		opts.towers === "off"
+			? null
+			: buildTowers(dirTree, groups, {
+					...cabnConfig?.towers,
+					...rootSizing,
+					rootLabel: worldName,
+					onWarning: opts.onWarning,
+				});
 
 	// Built as Map<string, ChunkFile> and converted via Object.fromEntries at
 	// the end, not a plain object assigned to via bracket notation — a file
@@ -494,6 +517,7 @@ export async function convert(
 	// Always written, like media.json, so an engine can fetch it
 	// unconditionally for any bundle this converter produced.
 	bundle.set(SIGN_INDEX_FILENAME, JSON.stringify(signIndex.file, null, 2));
+	if (towers) bundle.set(TOWERS_FILENAME, JSON.stringify(towers, null, 2));
 	bundle.set(
 		SHOWCASE_FILENAME,
 		JSON.stringify(buildShowcase(cabnConfig, placedSites), null, 2),

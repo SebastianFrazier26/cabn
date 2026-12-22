@@ -23,5 +23,6 @@ export * from "./shelf.js";
 export * from "./signs.js";
 export * from "./sources/types.js";
 export * from "./sources/zip.js";
+export * from "./towers.js";
 export * from "./tree.js";
 export * from "./walk.js";

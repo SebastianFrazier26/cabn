@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 1: the converter plans them
+
+- **The converter decides which folders become towers and lays out each tower's inside.** (Owner
+  ruling 2026-12-22: "every folder with subfolders and at least 30 files", on as soon as it
+  ships; design in `docs/superpowers/specs/2026-12-22-cabn-towers.md`.) A folder with no files of
+  its own and a single subfolder is merged with it first (`tools / asset-pipeline`), the rule is
+  asked of the merged folder, and the root is never a tower. Every tower's space (its clearings,
+  the plots of the towers inside it and the roads between them) is laid out by the same radial
+  layout and written to a new optional `towers.json`; a world without towers ships none.
+  `world.json` is byte-identical either way and cluster ids are unchanged. On cabn's own world:
+  18 towers, nested up to 4 deep, leaving 6 clearings and 3 towers on the first page; safeascent
+  6, loosy-goose 4. No engine reads `towers.json` yet, so worlds look the same until the engine
+  part ships.
+- **cabn.json `towers`**: `auto` (default true), `always` and `never` folder lists, `minFiles`
+  (default 30). A folder in both lists is a config error; one naming no folder is a warning.
+  `ConvertOptions.towers: "off"` writes no `towers.json`.
+
 ## 2026-12-21 — A quieter map in the game's own look, arches grouped by type
 
 - **The map draws one marker per clearing, with its file count.** It drew a cyan square for every
