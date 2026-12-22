@@ -344,7 +344,7 @@ test("git: the map timeline highlights the files a commit changed", async ({
 	// The map never pulls the pack in by itself.
 	await page.getByTestId("map-timeline-load").click();
 	await expect(page.getByTestId("map-timeline-slider")).toBeVisible();
-	await expect(page.getByTestId("map-portal-changed")).toHaveCount(0);
+	await expect(page.getByTestId("map-cluster-changed")).toHaveCount(0);
 	// Newest main commit ("Full bloom") changes nothing; one step older is the README polish.
 	await page.getByRole("button", { name: "Older commit" }).click();
 	await page.getByRole("button", { name: "Older commit" }).click();
@@ -353,7 +353,7 @@ test("git: the map timeline highlights the files a commit changed", async ({
 	);
 	await expect(
 		page.locator(
-			'[data-testid=map-portal-changed][data-portal-id="README.md"]',
+			'[data-testid=map-cluster-changed][data-portal-ids~="README.md"]',
 		),
 	).toHaveCount(1);
 	await shoot(page, "map-timeline-day");

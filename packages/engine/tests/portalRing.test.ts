@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	layoutPortalRing,
+	layoutPortalRingWithRoads,
 	type PortalRing,
 	portalRingBaseRadius,
+	type ThroughRoad,
 } from "../src/systems/portalRing.js";
 
 const SIZES = { archSlotPx: 192, pathGatePx: 96, minRadiusPx: 180 };
@@ -123,5 +125,107 @@ describe("layoutPortalRing", () => {
 		expect(layoutPortalRing(6, paths, SIZES)).toEqual(
 			layoutPortalRing(6, paths, SIZES),
 		);
+	});
+});
+
+// 2026-12-21 owner ruling c2-roads: a road between two other clusters ran
+// under the arches of a ring it passed through (cabn's engine tests -> tests
+// (3) trail across tests (2), and the same in SafeAscent's backend tests).
+describe("layoutPortalRingWithRoads", () => {
+	const center = { x: 1000, y: -500 };
+	const at = (ring: PortalRing, i: number) => ({
+		x: center.x + Math.cos(ring.angles[i] ?? 0) * ring.radius,
+		y: center.y + Math.sin(ring.angles[i] ?? 0) * ring.radius,
+	});
+	const toRoad = (road: ThroughRoad, p: { x: number; y: number }) => {
+		const dx = road.to.x - road.from.x;
+		const dy = road.to.y - road.from.y;
+		const t = Math.max(
+			0,
+			Math.min(
+				1,
+				((p.x - road.from.x) * dx + (p.y - road.from.y) * dy) /
+					(dx * dx + dy * dy),
+			),
+		);
+		return Math.hypot(
+			p.x - (road.from.x + t * dx),
+			p.y - (road.from.y + t * dy),
+		);
+	};
+	const closest = (ring: PortalRing, roads: ThroughRoad[]) => {
+		let min = Number.POSITIVE_INFINITY;
+		for (let i = 0; i < ring.angles.length; i++)
+			for (const road of roads) min = Math.min(min, toRoad(road, at(ring, i)));
+		return min;
+	};
+	// Ring sampling is 8px of arc, so a gate can land up to that far off.
+	const SAMPLING = 8;
+
+	it("leaves the ring alone when no road comes near it", () => {
+		const roads = [{ from: { x: 5000, y: 5000 }, to: { x: 9000, y: 5000 } }];
+		expect(
+			layoutPortalRingWithRoads(12, [deg(180)], center, roads, SIZES),
+		).toEqual(layoutPortalRing(12, [deg(180)], SIZES));
+	});
+
+	it("opens a gap where a road crosses the ring square-on", () => {
+		const base = layoutPortalRing(24, [deg(180)], SIZES);
+		const roads = [
+			{
+				from: { x: center.x - 3000, y: center.y + base.radius * 0.6 },
+				to: { x: center.x + 3000, y: center.y + base.radius * 0.6 },
+			},
+		];
+		expect(closest(base, roads)).toBeLessThan(REQUIRED_CLEARANCE);
+		const ring = layoutPortalRingWithRoads(
+			24,
+			[deg(180)],
+			center,
+			roads,
+			SIZES,
+		);
+		expect(ring.angles).toHaveLength(24);
+		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE - SAMPLING,
+		);
+		expect(pathClearance(ring, [deg(180)])).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE - 1e-6,
+		);
+	});
+
+	it("keeps arches off a road that skims past just outside the ring", () => {
+		const base = layoutPortalRing(16, [], SIZES);
+		const roads = [
+			{
+				from: { x: center.x - 2000, y: center.y - base.radius - 40 },
+				to: { x: center.x + 2000, y: center.y - base.radius - 40 },
+			},
+		];
+		const ring = layoutPortalRingWithRoads(16, [], center, roads, SIZES);
+		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE - SAMPLING,
+		);
+	});
+
+	it("covers a slanting crossing end to end, and a road straight through the hub", () => {
+		const roads = [
+			{
+				from: { x: center.x - 4000, y: center.y + 100 },
+				to: { x: center.x + 4000, y: center.y + 900 },
+			},
+			{
+				from: { x: center.x, y: center.y - 4000 },
+				to: { x: center.x, y: center.y + 4000 },
+			},
+		];
+		const ring = layoutPortalRingWithRoads(40, [deg(0)], center, roads, SIZES);
+		expect(ring.angles).toHaveLength(40);
+		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE - SAMPLING,
+		);
+		expect(
+			layoutPortalRingWithRoads(40, [deg(0)], center, roads, SIZES),
+		).toEqual(ring);
 	});
 });

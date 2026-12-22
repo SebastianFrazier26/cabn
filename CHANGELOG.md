@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-21 — A quieter map in the game's own look, arches grouped by type
+
+- **The map draws one marker per clearing, with its file count.** It drew a cyan square for every
+  file and a red dot for every monster, which on a big world (cabn's own: 900 files in 107 clearings) ran together
+  into blotches. Each clearing is now one pixel-drawn disc showing how many files it holds, with a
+  small red pip if monsters are on its arches (the count is in the tooltip); monsters on roads
+  keep their own marker. Clicking a clearing walks to its first file; the file buttons under the
+  map are unchanged. Names that would overlap another name or clearing are dropped, the root's and
+  the fuller clearings' first. The commit timeline rings the clearings a commit changed instead
+  of each file (`data-testid="map-cluster-changed"`, replacing `map-portal-changed`).
+- **The map is drawn as the meadow.** Grass ground with a dither of lighter pixels, cobble-coloured
+  roads with dark edges, pixel discs instead of vector circles and the pixel font for names and
+  counts. A world layer's palette still recolours it.
+- **A clearing's arches stand grouped by type.** Same-type arches (TypeScript, config, markdown,
+  ...) sit side by side around the ring, readme-type files first, plain arches last
+  (`groupByArchVariant` in `systems/archVariant.ts`). Grouping goes by the file's own type, not
+  its current preview, so editing a file never reshuffles a ring.
+- **Arch rings leave a gap where another clearing's road passes through.** Roads used to run under
+  arches when they crossed a ring they did not end at (`layoutPortalRingWithRoads` in
+  `systems/portalRing.ts`).
+- The world layout itself is unchanged. The shared-row layout first proposed for this change was
+  dropped at the owner's review (2026-12-21) in favour of the original radial layout.
+
 ## 2026-12-21 — Markdown previews can show pictures, if the host page allows it
 
 - **New `CabnGame` option `markdownImages`, off by default.** With it on, the markdown preview loads

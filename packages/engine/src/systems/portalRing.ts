@@ -177,3 +177,125 @@ export function layoutPortalRing(
 		),
 	};
 }
+
+export interface RingPoint {
+	x: number;
+	y: number;
+}
+
+/** A straight road that passes a hub without ending there. */
+export interface ThroughRoad {
+	from: RingPoint;
+	to: RingPoint;
+}
+
+// Ring sampling step (px of arc) when finding where a passing road blocks it.
+const ROAD_SAMPLE_PX = 8;
+
+function distanceToSegment(p: RingPoint, road: ThroughRoad): number {
+	const dx = road.to.x - road.from.x;
+	const dy = road.to.y - road.from.y;
+	const lengthSq = dx * dx + dy * dy;
+	const t =
+		lengthSq > 0
+			? Math.max(
+					0,
+					Math.min(
+						1,
+						((p.x - road.from.x) * dx + (p.y - road.from.y) * dy) / lengthSq,
+					),
+				)
+			: 0;
+	return Math.hypot(p.x - (road.from.x + t * dx), p.y - (road.from.y + t * dy));
+}
+
+/**
+ * Gate angles for roads that cross (or skim) a ring without ending at its
+ * hub. An arch may not stand closer to a road than it may to one of the
+ * hub's own paths (half a slot plus half a gate), and a gate keeps arches
+ * that far along the ring from its angle. A road crossing square-on needs
+ * one gate; a slanting or skimming one blocks a longer stretch of the ring
+ * and gets a gate every two clearances along it, so the stretch is covered
+ * end to end and no further.
+ */
+export function throughRoadGateAngles(
+	center: RingPoint,
+	radius: number,
+	roads: readonly ThroughRoad[],
+	sizes: PortalRingSizes,
+): number[] {
+	const clearance = (sizes.archSlotPx + sizes.pathGatePx) / 2;
+	const near = roads.filter(
+		(road) => distanceToSegment(center, road) < radius + clearance,
+	);
+	if (near.length === 0 || radius <= 0) return [];
+	const samples = Math.max(16, Math.ceil((TAU * radius) / ROAD_SAMPLE_PX));
+	const step = TAU / samples;
+	const blocked = Array.from({ length: samples }, (_, i) => {
+		const p = {
+			x: center.x + Math.cos(i * step) * radius,
+			y: center.y + Math.sin(i * step) * radius,
+		};
+		return near.some((road) => distanceToSegment(p, road) < clearance);
+	});
+	if (blocked.every(Boolean)) {
+		const count = Math.max(1, Math.ceil((TAU * radius) / (2 * clearance)));
+		return Array.from({ length: count }, (_, i) => (TAU * i) / count);
+	}
+	const first = blocked.indexOf(false);
+	const gates: number[] = [];
+	let runStart = -1;
+	for (let k = 1; k <= samples; k++) {
+		const i = (first + k) % samples;
+		if (blocked[i] && runStart < 0) runStart = first + k;
+		if (!blocked[i] && runStart >= 0) {
+			const startPx = runStart * step * radius;
+			const endPx = (first + k - 1) * step * radius;
+			const length = endPx - startPx;
+			if (length <= 2 * clearance) {
+				gates.push(normalize((startPx + endPx) / 2 / radius));
+			} else {
+				const count = Math.ceil(length / (2 * clearance)) + 1;
+				for (let g = 0; g < count; g++) {
+					const at =
+						startPx + clearance + ((length - 2 * clearance) * g) / (count - 1);
+					gates.push(normalize(at / radius));
+				}
+			}
+			runStart = -1;
+		}
+	}
+	return gates;
+}
+
+/**
+ * layoutPortalRing plus gates where other clusters' roads pass through the
+ * ring (2026-12-21 owner ruling c2-roads: roads ran under arches). Where a
+ * road crosses depends on the radius and a gate can widen the ring, so the
+ * radius only ever grows: gates are found at a radius, the ring is laid out
+ * no smaller than it, and that repeats until the ring keeps the radius its
+ * gates were found at.
+ */
+export function layoutPortalRingWithRoads(
+	portalCount: number,
+	pathAnglesRad: readonly number[],
+	center: RingPoint,
+	throughRoads: readonly ThroughRoad[],
+	sizes: PortalRingSizes,
+): PortalRing {
+	let ring = layoutPortalRing(portalCount, pathAnglesRad, sizes);
+	if (portalCount <= 0 || throughRoads.length === 0) return ring;
+	for (let pass = 0; pass < ROAD_GATE_PASSES; pass++) {
+		const radius = ring.radius;
+		const gates = throughRoadGateAngles(center, radius, throughRoads, sizes);
+		if (gates.length === 0) return ring;
+		ring = layoutPortalRing(portalCount, [...pathAnglesRad, ...gates], {
+			...sizes,
+			minRadiusPx: Math.max(sizes.minRadiusPx, radius),
+		});
+		if (ring.radius - radius < 0.5) return ring;
+	}
+	return ring;
+}
+
+const ROAD_GATE_PASSES = 40;

@@ -65,10 +65,13 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	await page.locator("canvas").click({ position: { x: 600, y: 400 } });
 	await page.keyboard.press("m");
 	await expect(page.getByTestId("world-map")).toBeVisible();
+	// A clearing walks to its first file.
 	const target = (await state(page)).map?.portals[0];
-	if (!target) throw new Error("No map portal");
+	if (!target?.clusterId) throw new Error("No map portal");
 	await page
-		.locator(`[data-testid="map-portal"][data-portal-id="${target.id}"]`)
+		.locator(
+			`[data-testid="map-cluster"][data-cluster-id="${target.clusterId}"]`,
+		)
 		.click();
 	await expect(page.getByTestId("world-map")).toHaveCount(0);
 	await expect

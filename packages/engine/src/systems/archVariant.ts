@@ -241,3 +241,20 @@ export function archVariantFrame(variant: ArchVariant): number | null {
 	if (variant === "generic") return null;
 	return ARCH_VARIANTS.indexOf(variant);
 }
+
+/**
+ * A clearing's arches in ring order, same-kind arches side by side (2026-12-21
+ * owner ruling: group arches by kind). Kinds follow ARCH_VARIANTS, so docs come
+ * first and plain arches last; files keep their order within a kind.
+ */
+export function groupByArchVariant<T>(
+	items: readonly T[],
+	variantOf: (item: T) => ArchVariant,
+): T[] {
+	const rank = (v: ArchVariant) =>
+		v === "generic" ? ARCH_VARIANTS.length : ARCH_VARIANTS.indexOf(v);
+	return items
+		.map((item, index) => ({ item, index, rank: rank(variantOf(item)) }))
+		.sort((a, b) => a.rank - b.rank || a.index - b.index)
+		.map((e) => e.item);
+}
