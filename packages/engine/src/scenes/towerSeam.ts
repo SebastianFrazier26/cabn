@@ -307,8 +307,10 @@ export class TowerSeam {
 		return this.view.plots.get(clusterId);
 	}
 
-	/** Draws a tower on its plot; returns the body, whose height the label goes under. */
-	/** `bodies`: a world layer's own tower art by storey count (the upside-down tower), in place of the normal body. */
+	/**
+	 * Draws a tower on its plot; returns the body, whose height the label goes under.
+	 * `bodies`: a world layer's own tower art by storey count (the upside-down tower), in place of the normal body.
+	 */
 	drawTower(
 		scene: Phaser.Scene,
 		pos: Position,

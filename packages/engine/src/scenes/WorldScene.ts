@@ -604,7 +604,7 @@ export class WorldScene extends Phaser.Scene {
 
 	private keys!: {
 		enter: PressLatch;
-		esc: Phaser.Input.Keyboard.Key;
+		esc: PressLatch;
 	};
 	private walker!: ClickWalker;
 	private readonly publishPlayerPos = createPositionThrottle();
@@ -2735,7 +2735,7 @@ export class WorldScene extends Phaser.Scene {
 		this.movementKeys = createMovementKeys(this);
 		this.keys = {
 			enter: new PressLatch(kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER)),
-			esc: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC),
+			esc: new PressLatch(kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC)),
 		};
 		this.walker = new ClickWalker(this, prefersReducedMotion());
 		this.pointerInput = attachPointerInput(this, {
@@ -2862,6 +2862,10 @@ export class WorldScene extends Phaser.Scene {
 	}
 
 	update(time: number, delta: number): void {
+		// Read every frame, not only when handleReturnToShelf runs: an Esc that
+		// closed the map or a dialogue during an early-return frame below must
+		// not linger and leave the tower or the world a frame later.
+		const escPressed = this.keys.esc.consume();
 		this.towerSeam?.update(time, this.cameras.main);
 		this.publishNearTower();
 		const lerp = followLerp(0.1, delta);
@@ -2920,7 +2924,7 @@ export class WorldScene extends Phaser.Scene {
 		this.monsterOrbits?.update(time, delta, view);
 		this.handleArrival(delta);
 		this.handlePortalEnter();
-		this.handleReturnToShelf();
+		this.handleReturnToShelf(escPressed);
 		this.pointerInput.refreshHover();
 	}
 
@@ -3574,8 +3578,8 @@ export class WorldScene extends Phaser.Scene {
 	// deliberate portal-back rather than a global hotkey that fights the file
 	// overlay's own Esc-to-close. Enter (or clicking the bonfire) at the fire
 	// does the same, via interact().
-	private handleReturnToShelf(): void {
-		if (!Phaser.Input.Keyboard.JustDown(this.keys.esc)) return;
+	private handleReturnToShelf(escPressed: boolean): void {
+		if (!escPressed) return;
 
 		const spawn = this.manifest.clusters[0]?.pos ?? { x: 0, y: 0 };
 		const playerPos = { x: this.player.body.x, y: this.player.body.y };

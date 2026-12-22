@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-22 — Esc at a tower's landing no longer drops a quick tap
+
+- **Esc at the landing takes you back out every time.** The world read Esc with Phaser's
+  `Keyboard.JustDown`, which a key-up in the same pass of the key queue clears, so a quick tap
+  (or any press on a slow frame) read as no press at all and you stayed in the tower; on Chrome
+  for Testing that happened every run, failing `towers.spec.ts`'s nested-tower test locally. Esc
+  now goes through the same `PressLatch` as Enter, read once a frame so an Esc that closed the
+  map or a dialogue doesn't fire a frame later. The same fix covers Esc at the world's bonfire.
+- `towers.spec.ts` now taps Enter and Esc down and up in one task, so the test catches a dropped
+  tap on any browser instead of only a slow one.
+
 ## 2026-12-22 — Release prepared: folders as towers (not yet published)
 
 - **Versions bumped by `pnpm changeset version`**, waiting for the Release workflow:
