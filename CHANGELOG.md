@@ -19,6 +19,9 @@
 - `git.spec`'s walk to the rift uses `standWithin` (Enter acts within 60px) and stops once a
   click-walk onto the rift has opened the picker by itself; the bare `walkToward` + Enter
   failed 1 in 3 under two workers.
+- `signs.spec`'s internal-link walk to the docs fountain had a fixed 20s poll that failed under
+  load with the player ~945px out and still walking. It now waits while the player moves (90s
+  cap) and fails only when they stop short, saying where, like `map.spec`'s marker walk.
 - `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`;
   a "near enough" stop left the player outside the sample cabin's approach range once in 3.
 - `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
