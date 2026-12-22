@@ -1,12 +1,12 @@
 # @cabn/engine
 
-## 0.4.0
+## 0.4.1
 
 ### Minor Changes
 
 - 86d8a39: The large runtime sprites ship 2-4x smaller per side (decoded sprite set 90.8 MiB to 26.5 MiB, WebPs 8.7 MB to 2.3 MB). The engine sizes them from the served texture's real dimensions, so on-screen sizes are unchanged with either the new set or an older full-size one. The minimap is capped at a third of a narrow game's width, and the player position reaches the store about 10 times a second while walking, with only the minimap's player dot rerendering.
 - b4fb94e: A file opened before its folder's chunk has loaded now waits for it (retrying a failed fetch) instead of showing "binary or unreadable file". New `CabnGame`/`createCabnGame` option `history` (default `true`): `false` never requests the world's `git/meta.json`.
-- 4e413e2: Tower art for folders as towers: tower exteriors (2-4 storeys, with a tintable roof, banner and flag layer), the castle interior (flagstone floor sheet, back wall with arched windows, sky, clouds, dragons, torch, banner), the stairwell landing and a map marker. The engine exports their asset paths and frame sizes, `@cabn/cli` bundles them, and `WorldSkin` gains a `tower` field (null by default). Nothing draws them yet.
+- 4e413e2: Tower art for folders as towers: tower exteriors (2-4 storeys, with a tintable roof, banner and flag layer), the castle interior (flagstone floor sheet, back wall with arched windows, sky, clouds, dragons, torch, banner), the stairwell landing and a map marker. The engine exports their asset paths and frame sizes, `@cabn/cli` bundles them, and `WorldSkin` gains a `tower` field (null by default).
 - 14252f3: Folders as towers with layers: the layer manifest gains optional per-space positions (`spaces`), `convertShadow` places shadow clearings per tower space when given towers.json, `cabn serve --owner` passes the bundle's towers.json, and the engine shows the shadow layer inside tower spaces. Pets read every space's files; group signposts sink and rise with their arches.
 - a629f54: Folders as towers on the map: tower markers with the file count inside, a monster pip and the timeline ring; a breadcrumb inside towers; a folder list that reaches every tower and clearing; the spyglass at a tower's door lists what's inside; orb results name the tower a file is in.
 - b42ef98: Folders as towers in the game: a world with `towers.json` shows one space at a time, with a tower on a plot for each folder tower (enter at the door, a castle hall inside with a windowed north wall, back down at the landing). Walks to files in other spaces travel there first, and the save keeps a position per space and the last space. Worlds without towers, and worlds while a layer shows, are unchanged.
@@ -18,6 +18,8 @@
 
 ### Patch Changes
 
+- 3fb562c: A quick tap of Esc, or of a run's keys (Space, N, 1/2/4, Esc), is no longer dropped. They were read with Phaser's `Keyboard.JustDown`, which a key-up in the same pass of the key queue clears, so a tap on a slow frame did nothing: Esc at a tower's landing or the world's bonfire left you where you were. They now latch on key-down like Enter (`PressLatch`), read once a frame, and a run's keys are dropped while a panel is open in front of it.
+- d3a30cb: Switching universes at the rift no longer logs a Content-Security-Policy violation: a file missing from an in-browser world resolved to a `data:,` url, which `connect-src` blocks, and now resolves to one shared empty `blob:` url.
 - b7f2292: Cosmetic world fixes: a clearing's edge is one continuous outline instead of a chain of outlined boxes (the ground edge tiles no longer shade the sides they share), and props (cottages, trees, lamps, wells) no longer stack on each other or sit across an arch, including another clearing's.
 - 1ea6139: Live embeds fail closed: when the engine cannot tell the host page's own origin (no window, an empty origin, a url that will not parse) it no longer frames the page and shows the static link card instead.
 - 31be825: Rust, Go, YAML, TOML and shell files are syntax highlighted in the file view, the spellbook and arch previews, through `@codemirror/legacy-modes` (pinned, loaded per language on first use).

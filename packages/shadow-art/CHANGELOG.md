@@ -1,6 +1,6 @@
 # @cabn/shadow-art
 
-## 0.3.0
+## 0.3.1
 
 ### Minor Changes
 

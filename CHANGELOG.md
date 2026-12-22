@@ -15,19 +15,22 @@
 - `towers.spec.ts` and the new `run-keys.spec.ts` tap keys down and up in one task
   (`e2e/helpers.ts`'s `tapInOnePass`), so they catch a dropped tap on any browser instead of
   only a slow one.
-- Engine patch changeset (`.changeset/quick-tap-keys.md`), for 0.4.1.
+- Ships in the same release as folders as towers (below), as `@cabn/engine` 0.4.1.
 
-## 2026-12-22 — Release prepared: folders as towers (not yet published)
+## 2026-12-22 — Release prepared: folders as towers
 
-- **Versions bumped by `pnpm changeset version`**, waiting for the Release workflow:
-  `@cabn/world-schema` 0.3.0, `@cabn/converter` 0.4.0, `@cabn/engine` 0.4.0, `@cabn/cli` 0.3.0 and
-  `@cabn/shadow-art` 0.3.0 (one fixed group). `@cabn/blog` is unchanged at 0.1.0. They carry
-  folders as towers (parts 1-7 above, and the upside-down towers), plus everything since 0.3.1
-  that had a changeset: the map's one marker per clearing and arch groups, merged map markers
-  and group signposts, markdown previews with pictures, syntax colours and more languages in the
-  file view, phone-sized sprites as WebP, the art downscale, embeds failing closed, the secret
-  allow marker, and the clearing-rim and prop-overlap fixes. Each package's own `CHANGELOG.md`
-  lists them.
+- **One release** (owner ruling 2026-12-22), versions bumped by `pnpm changeset version` and
+  published by the Release workflow: `@cabn/world-schema` 0.3.0, `@cabn/converter` 0.4.0,
+  `@cabn/engine` 0.4.1, `@cabn/cli` 0.3.1 and `@cabn/shadow-art` 0.3.1 (the last two are one
+  fixed group). `@cabn/blog` is unchanged at 0.1.0. `@cabn/engine` 0.4.0, `@cabn/cli` 0.3.0 and
+  `@cabn/shadow-art` 0.3.0 were never published: the quick-tap fix landed first, so their
+  changelog entries are folded into the versions above.
+- The release carries folders as towers (parts 1-7 above, and the upside-down towers), the
+  quick-tap fix for Esc and a run's keys, plus everything since `@cabn/engine` 0.3.1 that had a
+  changeset: the map's one marker per clearing and arch groups, merged map markers and group
+  signposts, markdown previews with pictures, syntax colours and more languages in the file view,
+  phone-sized sprites as WebP, the art downscale, embeds failing closed, the secret allow marker,
+  and the clearing-rim and prop-overlap fixes. Each package's own `CHANGELOG.md` lists them.
 - Fixed before release: the map's "You are in ..." line was a second `role="status"` on every
   world page, beside the loading card's; it is now a plain polite live region.
 
@@ -173,6 +176,14 @@
   100 per parallel slot), so two workers running the same spec (`--repeat-each`) no longer
   fail with EADDRINUSE. `a11y.spec.ts`'s owner server moves from 5044 (shared with
   `spellbook-serve`) to 5047. Test-only; no package bump, so no changeset.
+
+## 2026-12-22 — Rift switches no longer trip the page's CSP
+
+- **Switching universes at the rift no longer logs a Content-Security-Policy violation.** A file
+  missing from an in-browser (git universe) world resolved to a `data:,` url, which `connect-src`
+  blocks; since towers (part 4) every switch fetched the optional `towers.json` a universe never
+  has. A missing entry now resolves to one shared empty `blob:` url (`render/resolveUrl.ts`),
+  which the policy already allows and which fails every parse the same way. No policy change.
 
 ## 2026-12-22 — Folders as towers, part 4: walking into them
 
