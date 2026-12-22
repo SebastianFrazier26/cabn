@@ -14,5 +14,6 @@ export * from "./shared.js";
 export * from "./shelf.js";
 export * from "./showcase.js";
 export * from "./signs.js";
+export * from "./towers.js";
 export * from "./validate.js";
 export * from "./version.js";

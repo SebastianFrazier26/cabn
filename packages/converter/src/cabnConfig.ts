@@ -49,9 +49,9 @@ export interface LoadedCabnConfig {
  *   the host didn't allow fails the build.
  * - `world` and `sites` come only from the injected config. The repo's are
  *   dropped, with a warning.
- * - Every other key (previews, media, guide, annotate, embedCheck, history)
- *   is merged one top-level key at a time, the injected value replacing the
- *   repo's wholesale.
+ * - Every other key (previews, media, guide, annotate, embedCheck, history,
+ *   towers) is merged one top-level key at a time, the injected value
+ *   replacing the repo's wholesale.
  *
  * The repo's cabn.json must be valid on its own first (the same errors as
  * without injection), and the merged result is validated again as a whole.

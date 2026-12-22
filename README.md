@@ -370,29 +370,27 @@ Publishing uses npm's [Trusted Publishing](https://docs.npmjs.com/trusted-publis
 
 ## Deploying (Railway)
 
-Both services run in the Railway project `cabn` (environment `production`), each built from its own Dockerfile with the repo root as build context:
+The hosted demo runs in the Railway project `cabn` (environment `production`), built from its Dockerfile with the repo root as build context:
 
 | Service | Dockerfile | Public URL | Health check |
 | --- | --- | --- | --- |
-| `cabn-backend` | `apps/backend/Dockerfile` | https://cabn-backend-production.up.railway.app | `/healthz` |
 | `cabn-demo` | `apps/demo/Dockerfile` | https://cabn-demo-production.up.railway.app | `/` |
 
 The Dockerfile path, health check path (60s timeout) and on-failure restart policy (5 retries) are service settings in the dashboard. Railway's per-service `railway.json` config files are deprecated and its API refuses to attach one (checked 2026-10-01), so they aren't in the repo.
 
-**Redeploying** from a checkout linked to the project (`railway link`, pick `cabn`):
+**The hosted backend is retired (2026-12-22).** The `cabn-backend` service and its auto-deploy workflow are gone; the site's demo is the separate `cabn-demo` service, which never talked to the backend (universes convert in the browser). The code stays in `apps/backend` for a later redeploy: build `apps/backend/Dockerfile` with the repo root as context, set `NODE_ENV=production`, `CABN_TRUST_PROXY=1` (on Railway) and `CABN_API_KEY_SHA256` (the hash from `pnpm -F @cabn/backend keygen`, never the key itself), and leave the rest at the defaults in "Backend API" above.
+
+**Redeploying** the demo from a checkout linked to the project (`railway link`, pick `cabn`):
 
 ```sh
-railway up --service cabn-backend
 railway up --service cabn-demo
 ```
 
-`railway up` uploads the working tree minus `.gitignore` and `.railwayignore`. The full tree is over 200MB and fails to upload; `.railwayignore` leaves out what neither image reads (review screenshots, source art, unused sprite sizes), which brings it to about 25MB.
-
-**Backend env vars** (set on `cabn-backend`): `NODE_ENV=production`, `CABN_TRUST_PROXY=1` and `CABN_API_KEY_SHA256` (the hash from `pnpm -F @cabn/backend keygen`, never the key itself). Everything else keeps the defaults in "Backend API" above. `PORT` comes from Railway. The hosted demo never talks to the backend, so `CORS_ORIGINS` stays unset: universes convert in the browser.
+`railway up` uploads the working tree minus `.gitignore` and `.railwayignore`. The full tree is over 200MB and fails to upload; `.railwayignore` leaves out what the image doesn't read (review screenshots, source art, unused sprite sizes), which brings it to about 25MB.
 
 **Hosted demo.** `apps/demo/Dockerfile` runs `pnpm -r build` and serves `apps/demo/dist` with Caddy (`caddy:2.11.4-alpine`, pinned by digest) as an unprivileged user. It needs no env vars. Caddy sends the demo's CSP as a response header, rendered into `apps/demo/Caddyfile` from `DEMO_CSP_HEADER` in `csp-policy.mjs` at image build time (`scripts/render-caddyfile.mjs`, checked by `tests/caddyfile.test.mjs`). That header adds `frame-ancestors` from `DEMO_FRAME_ANCESTORS`: `'self'`, `https://sebastianfrazier.com` and `https://www.sebastianfrazier.com`, so the portfolio's hero can frame the demo. It only works as a header. The demo is static files only, so the allowlist covers every path it serves. Caddy also sends `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and HSTS; it sends no `X-Frame-Options`, which can't express the allowlist. Vite's content-hashed chunks in `/assets/` are cached for a year as `immutable`; everything else is `no-cache`, so it revalidates against its ETag.
 
-**GitHub auto-deploy.** `.github/workflows/deploy-backend.yml` runs `railway up --service cabn-backend` on pushes to `main` that touch the backend or its dependencies, and on `workflow_dispatch`. It skips the deploy until a `RAILWAY_TOKEN` repository secret exists. To turn it on, create a project token for `cabn` (`production` environment) in the Railway dashboard (project Settings → Tokens), then add it as the `RAILWAY_TOKEN` secret under the repo's Settings → Secrets and variables → Actions. No workflow deploys the demo yet; redeploy it with `railway up`.
+No workflow deploys the demo; redeploy it with `railway up`.
 
 ## License
 

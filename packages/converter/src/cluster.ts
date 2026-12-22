@@ -43,7 +43,7 @@ function uniqueId(
 	return suffixed;
 }
 
-interface ShardInfo {
+export interface ShardInfo {
 	id: string;
 	path: string;
 	label: string;
@@ -52,7 +52,7 @@ interface ShardInfo {
 	annexOf?: string;
 }
 
-interface ShardGroup {
+export interface ShardGroup {
 	main: ShardInfo;
 	// Overflow shards of the same directory (>maxFilesPerCluster files),
 	// connected to `main` by a 'trail' path — see buildClusters doc comment.
@@ -147,6 +147,8 @@ export interface ClusterBuildResult {
 	paths: WorldPath[];
 	/** file path -> owning cluster id, including annex shard assignment. */
 	fileClusterId: Map<string, string>;
+	/** The shard-group tree the clusters came from; towers.ts plans spaces over it so cluster ids stay the same. */
+	groups: ShardGroup;
 }
 
 export interface ClusterBuildOptions {
@@ -205,5 +207,5 @@ export function buildClusters(
 		return shard.annexOf ? { ...cluster, annexOf: shard.annexOf } : cluster;
 	});
 
-	return { clusters, paths, fileClusterId };
+	return { clusters, paths, fileClusterId, groups: rootGroup };
 }

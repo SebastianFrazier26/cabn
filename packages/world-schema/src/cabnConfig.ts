@@ -141,6 +141,20 @@ export const SiteConfigSchema = z.strictObject({
 });
 export type SiteConfig = z.infer<typeof SiteConfigSchema>;
 
+export const DEFAULT_TOWER_MIN_FILES = 30;
+export const TOWER_LIST_MAX = 200;
+
+/** Which folders become towers (see towers.ts). Absent: automatic, by the DEFAULT_TOWER_MIN_FILES rule. */
+export const TowersConfigSchema = z.strictObject({
+	/** false: only the `always` folders become towers. Default true. */
+	auto: z.boolean().optional(),
+	always: z.array(RelativeSourcePathSchema).max(TOWER_LIST_MAX).optional(),
+	never: z.array(RelativeSourcePathSchema).max(TOWER_LIST_MAX).optional(),
+	/** A folder with subfolders becomes a tower from this many files in its subtree. */
+	minFiles: z.number().int().min(2).max(1_000_000).optional(),
+});
+export type TowersConfig = z.infer<typeof TowersConfigSchema>;
+
 const CabnConfigShapeSchema = z.strictObject({
 	cabnConfigVersion: z.literal(CABN_CONFIG_VERSION),
 	/** Relative path (from the source root) -> preview override. Leave absent for the converter's default preview. */
@@ -163,6 +177,8 @@ const CabnConfigShapeSchema = z.strictObject({
 	world: WorldInfoConfigSchema.optional(),
 	/** Web portals not backed by any file in the source (a project's live site or demo). Optional and additive, same compat note as `media`. */
 	sites: z.array(SiteConfigSchema).max(SITES_MAX).optional(),
+	/** Folders as towers. Optional and additive, same compat note as `media`. */
+	towers: TowersConfigSchema.optional(),
 	// Room for future per-world options (e.g. a default biome override)
 	// without another version bump — add them as optional fields here, not by
 	// loosening this strictObject.
@@ -201,6 +217,16 @@ export const CabnConfigSchema = CabnConfigShapeSchema.superRefine(
 					code: "custom",
 					message: `site "${site.id}" has an origin not listed in allowedEmbedOrigins: ${site.url}`,
 					path: ["sites", index, "url"],
+				});
+			}
+		}
+		const never = new Set(config.towers?.never ?? []);
+		for (const [index, path] of (config.towers?.always ?? []).entries()) {
+			if (never.has(path)) {
+				ctx.addIssue({
+					code: "custom",
+					message: `"${path}" is in both towers.always and towers.never`,
+					path: ["towers", "always", index],
 				});
 			}
 		}
