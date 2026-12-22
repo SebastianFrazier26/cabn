@@ -106,7 +106,7 @@ function snap(page: Page): Promise<TowerSnapshot> {
 						monsters: unknown[];
 						playerPos: { x: number; y: number };
 						worldMap: {
-							clusters: { id: string; pos: { x: number; y: number } }[];
+							towers?: { id: string; pos: { x: number; y: number } }[];
 						} | null;
 					};
 				};
@@ -118,9 +118,7 @@ function snap(page: Page): Promise<TowerSnapshot> {
 			space: trail.at(-1)?.id ?? null,
 			trail: trail.map((c) => c.label),
 			playerPos: s.playerPos,
-			plots: (s.worldMap?.clusters ?? []).filter((c) =>
-				c.id.startsWith("@tower/"),
-			),
+			plots: s.worldMap?.towers ?? [],
 			monsterCount: s.monsters.length,
 		};
 	});
@@ -244,6 +242,13 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	const back = await waitInSpace(page, "@root");
 	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
 	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
+	// Out in front of the door (still in the root), the spyglass looks inside.
+	expect(back.space).toBe("@root");
+	await setStore(page, "setSpyglassOpen", true);
+	const lens = page.getByTestId("spyglass-tower");
+	await expect(lens).toBeVisible({ timeout: scaled(5_000) });
+	await expect(lens).toContainText("keep/ (tower)");
+	await setStore(page, "setSpyglassOpen", false);
 
 	// A file two towers deep: one restart, straight into the inner space.
 	await emit(page, "tool:walk-to-portal", {
@@ -266,4 +271,91 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	// The save remembers the space: a reload comes back into the castle.
 	await page.reload();
 	await waitInSpace(page, "@tower/castle");
+});
+
+function setStore(page: Page, action: string, value: unknown): Promise<void> {
+	return page.evaluate(
+		([a, v]) => {
+			const state = (
+				window as unknown as {
+					__cabnStore: { getState(): Record<string, (v: unknown) => void> };
+				}
+			).__cabnStore.getState();
+			state[a as string]?.(v);
+		},
+		[action, value] as const,
+	);
+}
+
+test("the map, the folder list and the orb know about towers", async ({
+	page,
+}) => {
+	test.setTimeout(scaled(150_000));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto(`${url}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await expect(page.getByTestId("minimap-space")).toHaveCount(0);
+
+	await setStore(page, "setMapOpen", true);
+	const map = page.getByTestId("world-map");
+	await expect(map).toBeVisible();
+	const tower = map.getByTestId("map-tower");
+	await expect(tower).toHaveCount(1);
+	// Everything inside, the inner tower's files included.
+	await expect(tower).toHaveAttribute("data-file-count", "6");
+	// The clearing list shows the root's own clearings, not the tower's.
+	await expect(map.locator('[data-testid="map-cluster"]')).toHaveCount(2);
+	// Into the castle from the folder list, by keyboard.
+	await map.locator('summary[data-space-id="@tower/castle"]').click();
+	const goIn = map.locator(
+		'[data-testid="map-folder-enter"][data-space-id="@tower/castle"]',
+	);
+	await goIn.focus();
+	await page.keyboard.press("Enter");
+	await waitInSpace(page, "@tower/castle");
+	await expect(page.getByTestId("minimap-space")).toHaveText("in castle");
+	// The status line stays mounted through the climb and now names the castle.
+	await expect(page.getByTestId("space-announcer")).toHaveCount(1);
+	await expect(page.getByTestId("space-announcer")).toContainText(", castle");
+
+	// The breadcrumb climbs back out.
+	await setStore(page, "setMapOpen", true);
+	const crumbs = page.getByTestId("map-breadcrumb");
+	await expect(crumbs).toContainText("castle");
+	await crumbs.getByRole("button").first().click();
+	await waitInSpace(page, "@root");
+
+	// The orb says which tower a file is in.
+	await setStore(page, "setSearchOpen", true);
+	await page.getByPlaceholder("search the world...").fill("bones");
+	await expect(page.getByTestId("orb-tower-badge").first()).toHaveText(
+		"in castle ▸ keep",
+		{ timeout: scaled(10_000) },
+	);
+});
+
+test("the map's Tab order reaches past a closed folder list to the close button", async ({
+	page,
+}) => {
+	await page.goto(`${url}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await setStore(page, "setMapOpen", true);
+	const map = page.getByTestId("world-map");
+	await expect(map).toBeVisible();
+	const close = map.getByRole("button", { name: "Close (Esc)" });
+	// The castle's folder is closed: nothing inside it may hold focus up.
+	await expect(
+		map.locator('summary[data-space-id="@tower/castle"]'),
+	).toBeVisible();
+	const seen = new Set<string>();
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const label = await page.evaluate(
+			() => document.activeElement?.textContent ?? "",
+		);
+		seen.add(label);
+		if (await close.evaluate((el) => el === document.activeElement)) break;
+	}
+	await expect(close).toBeFocused();
+	expect([...seen].some((l) => l.startsWith("castle"))).toBe(true);
 });

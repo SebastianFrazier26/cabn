@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 5: the map knows the towers
+
+- **The map shows the page you're on, with each tower on it as a tower.** A tower marker (the
+  tower in miniature) carries how many files are inside it, nested towers included, a red pip
+  with the count of its undefeated monsters, and the commit timeline's gold ring when the
+  selected commit changed a file inside it. Selecting one climbs straight into it. Towers are
+  never merged into a clearing marker; their names are placed like the clearings'. Inside a tower
+  its stairwell is a small dark square.
+- **A breadcrumb (`cabn ▸ packages ▸ engine`)** heads the map inside a tower; the towers above
+  are buttons that climb back out to them. The minimap says which tower you're in.
+- **A folder list under the map reaches every tower and clearing in the world** (owner ruling
+  2026-12-22, map Q6): each tower opens to its clearings (named by folder, `blog/scripts/`) and
+  the towers inside it, the ones on the way to you open already; a clearing walks to its first
+  file, into its tower first if need be, and "Go into" climbs to a tower's landing. All buttons,
+  so it is the keyboard path.
+- **The spyglass at a tower's door looks inside it**: its clearings and the towers within, each a
+  walk or a climb away.
+- **Orb results say which tower a file is in** ("in packages ▸ engine ▸ src").
+- **Keyboard and screen readers**: Tab in the open map moves only through controls that can
+  take focus (it used to stick on a closed folder), and after a climb a status line says which
+  tower you're now in; focus stays on the page, where the game reads its keys.
+
 ## 2026-12-22 — e2e: the rest of the specs on the shared cabin-entry helpers
 
 - **17 more specs enter the shelf's cabins through `e2e/helpers.ts` instead of a hand-copied

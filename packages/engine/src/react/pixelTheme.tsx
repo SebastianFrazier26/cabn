@@ -741,6 +741,12 @@ const PIXEL_THEME_CSS = `
 	font-size: 10px; line-height: 15px; vertical-align: middle;
 	background: var(--cabn-layer-badge-bg, #b3202c); color: var(--cabn-layer-badge-text, #fff3ef);
 }
+/* An orb result whose file is inside a tower. */
+.cabn-tower-badge {
+	display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px;
+	font-size: 10px; line-height: 15px; vertical-align: middle;
+	background: #4a3b6b; color: #f1ecff;
+}
 /* A world layer switch: a radial pulse in the layer's colour, peaking (40%)
    while WorldScene restarts under it. Never fully opaque, so the layer's
    objects rising out of the ground read through its tail. */

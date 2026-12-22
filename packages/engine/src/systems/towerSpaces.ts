@@ -342,3 +342,146 @@ export function spaceOfPortalId(
 	const portal = world.portals.find((p) => p.id === portalId);
 	return portal ? spaceOfPortal(index, portal) : null;
 }
+
+export interface TowerTreeClearing {
+	id: string;
+	label: string;
+	fileCount: number;
+	/** Where choosing it walks to; null for a clearing with no files of its own. */
+	firstPortalId: string | null;
+}
+
+export interface TowerTreeSpace {
+	id: string;
+	label: string;
+	parent: string | null;
+	depth: number;
+	/** Files anywhere inside, nested towers included (the whole world for the root). */
+	fileCount: number;
+	clearings: TowerTreeClearing[];
+}
+
+/** Every space with its clearings, for the map's folder list, the spyglass at a door and the orb's "in" badge. */
+export interface TowerTree {
+	/** Root first, then every tower in pre-order (towers.json order). */
+	spaces: TowerTreeSpace[];
+	/** Portal id -> the space its file is in. */
+	portalSpace: ReadonlyMap<string, string>;
+}
+
+export function towerTree(
+	index: TowerSpaces,
+	world: Pick<WorldManifest, "clusters" | "portals">,
+): TowerTree {
+	const portalSpace = new Map<string, string>();
+	const totals = insideTotals(index, world.portals, []);
+	const clusterById = new Map(world.clusters.map((c) => [c.id, c]));
+	const spaces: TowerTreeSpace[] = [];
+	for (const space of index.spaces.values()) {
+		const clearings: TowerTreeClearing[] = [];
+		for (const { id } of space.clusters) {
+			const cluster = clusterById.get(id);
+			if (!cluster) continue;
+			clearings.push({
+				id,
+				label: clearingLabel(cluster, space.path),
+				fileCount: cluster.portalIds.length,
+				firstPortalId: cluster.portalIds[0] ?? null,
+			});
+		}
+		spaces.push({
+			id: space.id,
+			label: space.label,
+			parent: space.parent,
+			depth: spaceChain(index, space.id).length - 1,
+			fileCount:
+				space.id === ROOT_SPACE_ID
+					? world.portals.length
+					: (totals.get(space.id)?.files ?? 0),
+			clearings,
+		});
+	}
+	for (const portal of world.portals)
+		portalSpace.set(portal.id, spaceOfCluster(index, portal.clusterId));
+	return { spaces, portalSpace };
+}
+
+/** "packages ▸ engine": the towers a space is in, root left out; "" for the root. */
+export function spacePathLabel(
+	tree: Pick<TowerTree, "spaces">,
+	spaceId: string,
+): string {
+	const byId = new Map(tree.spaces.map((s) => [s.id, s]));
+	const labels: string[] = [];
+	let id: string | null = spaceId;
+	const seen = new Set<string>();
+	while (id !== null && id !== ROOT_SPACE_ID && !seen.has(id)) {
+		seen.add(id);
+		const space = byId.get(id);
+		if (!space) break;
+		labels.unshift(space.label);
+		id = space.parent;
+	}
+	return labels.join(" ▸ ");
+}
+
+export interface TowerContents {
+	/** Every portal inside, nested towers included. */
+	portalIds: string[];
+	/** Every monster inside: on an arch inside, or on a road that shows inside. */
+	monsterIds: string[];
+}
+
+/** Per tower, what its map marker counts: the portals for the timeline ring, the monsters for the pip. */
+export function towerContents(
+	index: TowerSpaces,
+	world: Pick<WorldManifest, "portals" | "monsters">,
+): Map<string, TowerContents> {
+	const out = new Map<string, TowerContents>();
+	for (const id of index.towers.keys())
+		out.set(id, { portalIds: [], monsterIds: [] });
+	const holding = (spaceId: string) =>
+		spaceChain(index, spaceId).filter((id) => id !== ROOT_SPACE_ID);
+	const clusterOfPortal = new Map<string, string>();
+	for (const portal of world.portals) {
+		clusterOfPortal.set(portal.id, portal.clusterId);
+		for (const t of holding(spaceOfCluster(index, portal.clusterId)))
+			out.get(t)?.portalIds.push(portal.id);
+	}
+	for (const m of world.monsters) {
+		let space: string | null = null;
+		if (m.portalId !== undefined) {
+			const cluster = clusterOfPortal.get(m.portalId);
+			space = cluster !== undefined ? spaceOfCluster(index, cluster) : null;
+		} else {
+			const [from, to] = m.pathId?.split("::") ?? [];
+			if (from !== undefined && to !== undefined)
+				space = placeRoad(index, from, to)?.space ?? null;
+		}
+		if (space === null) continue;
+		for (const t of holding(space)) out.get(t)?.monsterIds.push(m.id);
+	}
+	return out;
+}
+
+/**
+ * A clearing as the folder list names it: its folder relative to the
+ * space's, so two "scripts" in one tower read apart; "./" for the space's own
+ * folder. Annexes keep their "(2)".
+ */
+function clearingLabel(
+	cluster: Pick<Cluster, "path" | "label" | "annexOf">,
+	spacePath: string,
+): string {
+	const base = spacePath === "." ? "" : `${spacePath}/`;
+	const rel =
+		cluster.path === spacePath
+			? "./"
+			: cluster.path.startsWith(base)
+				? `${cluster.path.slice(base.length)}/`
+				: `${cluster.path}/`;
+	const annex = cluster.annexOf
+		? / \(\d+\)$/.exec(cluster.label)?.[0]
+		: undefined;
+	return annex ? `${rel}${annex}` : rel;
+}

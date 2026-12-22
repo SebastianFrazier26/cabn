@@ -11,6 +11,7 @@ import {
 	toWorldSearchHits,
 } from "../systems/search.js";
 import { isStaleSignHit, syncSignSearchDocs } from "../systems/signSearch.js";
+import { spacePathLabel } from "../systems/towerSpaces.js";
 import { isHiddenPath } from "../systems/worldLayer.js";
 import { useCabnStore } from "./useCabnStore.js";
 import { useFocusTrap } from "./useFocusTrap.js";
@@ -78,6 +79,7 @@ export function OrbSearch({
 	const activeFileState = useCabnStore(store, (s) => s.activeFileState);
 	const activeFileDoc = activeFileState?.doc ?? null;
 	const portals = useCabnStore(store, (s) => s.portals);
+	const towerTree = useCabnStore(store, (s) => s.towerTree);
 	const [query, setQuery] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -303,6 +305,14 @@ export function OrbSearch({
 								key={hit.kind === "world" ? hit.portalId : `line-${hit.line}`}
 								hit={hit}
 								layerLabel={layer?.label ?? null}
+								towerLabel={
+									hit.kind === "world" && towerTree
+										? spacePathLabel(
+												towerTree,
+												towerTree.portalSpace.get(hit.portalId) ?? "",
+											)
+										: ""
+								}
 								onSelect={() => select(hit)}
 							/>
 						))}
@@ -393,10 +403,13 @@ function syncSigns(
 function SearchHitRow({
 	hit,
 	layerLabel,
+	towerLabel,
 	onSelect,
 }: {
 	hit: SearchHit;
 	layerLabel: string | null;
+	/** The towers the file is in ("packages ▸ engine"); "" on the ground. */
+	towerLabel: string;
 	onSelect: () => void;
 }): React.ReactElement {
 	const title = hit.kind === "world" ? hit.path : `line ${hit.line + 1}`;
@@ -432,6 +445,16 @@ function SearchHitRow({
 						</span>
 					)}
 				</strong>
+				{towerLabel && (
+					<span
+						className="cabn-tower-badge cabn-clip-line"
+						data-testid="orb-tower-badge"
+						title={`in the ${towerLabel} tower`}
+						style={{ alignSelf: "flex-start", marginLeft: 0, maxWidth: "100%" }}
+					>
+						in {towerLabel}
+					</span>
+				)}
 				{snippet && (
 					<span
 						className="cabn-clip-line"

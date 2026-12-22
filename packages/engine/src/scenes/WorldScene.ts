@@ -802,8 +802,11 @@ export class WorldScene extends Phaser.Scene {
 					this.manifest,
 					this.portalWorldPos,
 					this.layerSeam?.layer ?? null,
+					this.towerSeam?.mapTowers() ?? [],
 				),
 			);
+		this.store.getState().setTowerTree(this.towerSeam?.tree() ?? null);
+		this.store.getState().setNearTowerId(null);
 		this.publishVisitedClusters();
 		this.store.getState().setSpaceTrail(this.towerSeam?.trail() ?? null);
 		const spawn = this.resolveSpawnPos();
@@ -1347,6 +1350,7 @@ export class WorldScene extends Phaser.Scene {
 	private setupToolBusListeners(): void {
 		this.bus.on("tool:opener-use", this.onOpenerUse);
 		this.bus.on("tool:walk-to-portal", this.onWalkToPortal);
+		this.bus.on("tool:enter-space", this.onEnterSpace);
 		this.bus.on("pet:open-file", this.onPetOpenFile);
 		this.events.once(
 			Phaser.Scenes.Events.SHUTDOWN,
@@ -1358,6 +1362,7 @@ export class WorldScene extends Phaser.Scene {
 	private teardownToolBusListeners(): void {
 		this.bus.off("tool:opener-use", this.onOpenerUse);
 		this.bus.off("tool:walk-to-portal", this.onWalkToPortal);
+		this.bus.off("tool:enter-space", this.onEnterSpace);
 		this.bus.off("pet:open-file", this.onPetOpenFile);
 	}
 
@@ -2833,6 +2838,7 @@ export class WorldScene extends Phaser.Scene {
 
 	update(time: number, delta: number): void {
 		this.towerSeam?.update(time, this.cameras.main);
+		this.publishNearTower();
 		const lerp = followLerp(0.1, delta);
 		this.cameras.main.setLerp(lerp, lerp);
 		if (this.entryCurtain) {
@@ -3604,6 +3610,31 @@ export class WorldScene extends Phaser.Scene {
 			});
 		return targets;
 	}
+
+	/** The spyglass lists a tower's contents while the player stands at its door. */
+	private publishNearTower(): void {
+		const seam = this.towerSeam;
+		if (!seam || !this.player) return;
+		const near = seam.doorNear(
+			{ x: this.player.body.x, y: this.player.body.y },
+			TOWER_DOOR_RADIUS * 1.5,
+		);
+		if (near !== this.store.getState().nearTowerId)
+			this.store.getState().setNearTowerId(near);
+	}
+
+	private onEnterSpace = ({ spaceId }: { spaceId: string }): void => {
+		const seam = this.towerSeam;
+		if (!seam || spaceId === seam.spaceId || !seam.index.spaces.has(spaceId))
+			return;
+		if (this.store.getState().mode !== "world") return;
+		const steps = route(seam.index, seam.spaceId, spaceId) ?? [];
+		const inward = steps.at(-1)?.kind === "enter";
+		this.travelToSpace(spaceId, {
+			label: towerLabel(inward ? "in" : "out", seam.label(spaceId)),
+			spawnAtCentre: true,
+		});
+	};
 
 	/** Enter at a tower door goes in; at the landing, back down. */
 	private towerInteract(playerPos: Position): boolean {

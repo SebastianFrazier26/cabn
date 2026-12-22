@@ -172,6 +172,12 @@ doors from the root.
 5. **Map/HUD**: breadcrumb (`cabn ▸ packages ▸ engine`), tower markers with file badge, monster
    pip and timeline ring, folder-tree list, spyglass at doors, orb names the tower.
    Tests: worldMap.test, map.spec.
+   Delivered (2026-12-22, PR 5): `summarizeWorldMap` takes the page's towers (`TowerSeam.mapTowers`,
+   contents from `towerContents`) and drops plots and the landing from the clearings; `mapTowers`
+   counts undefeated monsters and changed files; `react/MapFolders.tsx` (breadcrumb from
+   `spaceTrail`, folder list from `towerTree`); the spyglass reads `nearTowerId`; the orb labels
+   hits with `spacePathLabel`. New bus event `tool:enter-space`. Not done: moving group signposts
+   with a layer's sink/raise.
 6. **Layers, universes, pets** across spaces: hidden clusters go into the nearest visible
    ancestor's space, `placeShadowClusters` per space, hidden folders never towers in MVP;
    universes load `towers.json` too. Tests: shadowLayout, shadow-owner.spec.

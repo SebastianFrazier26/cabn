@@ -43,6 +43,19 @@ export function SpyglassPanel({
 	const open = useCabnStore(store, (s) => s.spyglassOpen);
 	const activeClusterId = useCabnStore(store, (s) => s.activeClusterId);
 	const portals = useCabnStore(store, (s) => s.portals);
+	const nearTowerId = useCabnStore(store, (s) => s.nearTowerId);
+	const towerTree = useCabnStore(store, (s) => s.towerTree);
+	// At a tower's door the lens looks inside it: its clearings and the
+	// towers within, each a walk (or a climb) away.
+	const tower = useMemo(() => {
+		if (!nearTowerId || !towerTree) return null;
+		const space = towerTree.spaces.find((s) => s.id === nearTowerId);
+		if (!space) return null;
+		return {
+			space,
+			inner: towerTree.spaces.filter((s) => s.parent === space.id),
+		};
+	}, [nearTowerId, towerTree]);
 
 	const rows = useMemo(
 		() => portals.filter((p) => p.clusterId === activeClusterId),
@@ -103,7 +116,7 @@ export function SpyglassPanel({
 							margin: 0,
 						}}
 					>
-						<span>ls</span>
+						<span>{tower ? `ls ${tower.space.label}/` : "ls"}</span>
 						<button
 							type="button"
 							onClick={() => store.getState().setSpyglassOpen(false)}
@@ -120,7 +133,39 @@ export function SpyglassPanel({
 					</div>
 					<div className="cabn-panel-divider" />
 					<div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-						{rows.length === 0 ? (
+						{tower ? (
+							<ul
+								data-testid="spyglass-tower"
+								style={{ listStyle: "none", margin: 0, padding: 0 }}
+							>
+								{tower.space.clearings.map((c) =>
+									c.firstPortalId === null ? null : (
+										<TowerRow
+											key={c.id}
+											label={c.label}
+											detail={`${c.fileCount} ${c.fileCount === 1 ? "file" : "files"}`}
+											onSelect={() => {
+												const portalId = c.firstPortalId;
+												if (portalId === null) return;
+												bus.emit("tool:walk-to-portal", { portalId });
+												store.getState().setSpyglassOpen(false);
+											}}
+										/>
+									),
+								)}
+								{tower.inner.map((s) => (
+									<TowerRow
+										key={s.id}
+										label={`${s.label}/ (tower)`}
+										detail={`${s.fileCount} ${s.fileCount === 1 ? "file" : "files"}`}
+										onSelect={() => {
+											bus.emit("tool:enter-space", { spaceId: s.id });
+											store.getState().setSpyglassOpen(false);
+										}}
+									/>
+								))}
+							</ul>
+						) : rows.length === 0 ? (
 							<div style={{ padding: 10, opacity: 0.7 }}>no portals nearby</div>
 						) : (
 							<ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -293,5 +338,40 @@ export function SpyglassPanel({
 				alt=""
 			/>
 		</div>
+	);
+}
+
+function TowerRow({
+	label,
+	detail,
+	onSelect,
+}: {
+	label: string;
+	detail: string;
+	onSelect: () => void;
+}): React.ReactElement {
+	return (
+		<li style={{ borderBottom: "2px dotted var(--cabn-border-outer)" }}>
+			<button
+				type="button"
+				onClick={onSelect}
+				style={{
+					width: "100%",
+					textAlign: "left",
+					background: "none",
+					border: "none",
+					font: "inherit",
+					padding: "6px 4px",
+					cursor: "pointer",
+					color: "inherit",
+					display: "flex",
+					justifyContent: "space-between",
+					gap: 8,
+				}}
+			>
+				<span className="cabn-clip-line">{label}</span>
+				<span style={{ flexShrink: 0, opacity: 0.7 }}>{detail}</span>
+			</button>
+		</li>
 	);
 }

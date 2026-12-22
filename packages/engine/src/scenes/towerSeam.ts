@@ -51,14 +51,19 @@ import {
 	indexTowerSpaces,
 	type SpaceManifest,
 	spaceManifest,
+	type TowerContents,
 	type TowerSpaces,
+	type TowerTree,
+	towerContents,
 	towerStoreysFor,
+	towerTree,
 } from "../systems/towerSpaces.js";
 import {
 	DEFAULT_SKIN,
 	type SkinSheet,
 	type WorldSkin,
 } from "../systems/worldLayer.js";
+import type { MapTowerInput } from "../systems/worldMap.js";
 
 /** Towers are landmarks: drawn at the arches' 2x, not the scatter props' 1x. */
 export const TOWER_SCALE = 2;
@@ -170,6 +175,7 @@ interface Drifter {
  */
 export class TowerSeam {
 	private failed = new Set<string>();
+	private contents: Map<string, TowerContents> | null = null;
 	private sky: Phaser.GameObjects.TileSprite | null = null;
 	private drifters: Drifter[] = [];
 	private skyWidth = 0;
@@ -212,6 +218,41 @@ export class TowerSeam {
 
 	parentSpace(): string | null {
 		return this.index.spaces.get(this.spaceId)?.parent ?? null;
+	}
+
+	/** The towers on this page, with everything inside each, for the map. */
+	mapTowers(): MapTowerInput[] {
+		this.contents ??= towerContents(this.index, this.world);
+		const out: MapTowerInput[] = [];
+		for (const cluster of this.view.manifest.clusters) {
+			const tower = this.view.plots.get(cluster.id);
+			if (!tower) continue;
+			const inside = this.contents.get(tower.id);
+			out.push({
+				id: tower.id,
+				label: tower.label,
+				pos: cluster.pos,
+				fileCount: tower.fileCount,
+				portalIds: inside?.portalIds ?? [],
+				monsterIds: inside?.monsterIds ?? [],
+			});
+		}
+		return out;
+	}
+
+	tree(): TowerTree {
+		return towerTree(this.index, this.world);
+	}
+
+	/** The tower whose door is within `radius` of `pos`, if any. */
+	doorNear(pos: Position, radius: number): string | null {
+		for (const cluster of this.view.manifest.clusters) {
+			if (!this.view.plots.has(cluster.id)) continue;
+			const door = this.doorPos(cluster.pos);
+			if (Math.hypot(door.x - pos.x, door.y - pos.y) <= radius)
+				return cluster.id;
+		}
+		return null;
 	}
 
 	trail(): { id: string; label: string }[] {

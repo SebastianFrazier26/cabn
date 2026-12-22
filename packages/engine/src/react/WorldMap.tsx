@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import type { StoreApi } from "zustand/vanilla";
+import { assetUrl, MAP_TOWER_ICON_PATH } from "../assetPaths.js";
 import type { CabnBus } from "../bridge/events.js";
 import type { CabnStore } from "../bridge/store.js";
 import { toCssColor } from "../palette.js";
@@ -19,6 +20,7 @@ import { LAYER_FALLBACK_COLOR } from "../systems/worldLayer.js";
 import {
 	mapClearings,
 	mapProjection,
+	mapTowers,
 	mergeOverlappingClearings,
 	pixelDiscPoints,
 	placeMapLabels,
@@ -26,6 +28,7 @@ import {
 	type WorldMapSummary,
 } from "../systems/worldMap.js";
 import { LoadingFallback } from "./LoadingOverlay.js";
+import { MapBreadcrumb, MapFolders } from "./MapFolders.js";
 import { useCabnStore } from "./useCabnStore.js";
 import { useLoadingWhile } from "./useLoadingWhile.js";
 
@@ -41,6 +44,7 @@ interface Props {
 
 export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 	const map = useCabnStore(store, (s) => s.worldMap);
+	const trail = useCabnStore(store, (s) => s.spaceTrail);
 	const mode = useCabnStore(store, (s) => s.mode);
 	const open = useCabnStore(store, (s) => s.mapOpen);
 	// The dock's header sits in the minimap's corner; M still opens the full map.
@@ -145,9 +149,27 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 			previous?.focus();
 		};
 	}, [open]);
-	if (!map || mode !== "world") return null;
+	// A climb into or out of a tower moves the whole page without moving focus
+	// (the game reads keys off the window, so focus stays on the page): say
+	// where you are now instead. Mounted whatever the map's state, first in
+	// both returns: a live region added with its text already set is usually
+	// not announced, and the map unmounts while the scene restarts.
+	const announcer = (
+		<div
+			role="status"
+			aria-live="polite"
+			className="cabn-sr-only"
+			data-testid="space-announcer"
+		>
+			{trail && trail.length > 0
+				? `You are in ${trail.map((c) => c.label).join(", ")}`
+				: ""}
+		</div>
+	);
+	if (!map || mode !== "world") return <>{announcer}</>;
 	return (
 		<>
+			{announcer}
 			<div
 				className="cabn-panel cabn-minimap"
 				data-testid="world-minimap"
@@ -171,6 +193,16 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 				>
 					Map (M)
 				</button>
+				{trail && trail.length > 1 && (
+					<div
+						data-testid="minimap-space"
+						className="cabn-clip-line"
+						title={trail.map((c) => c.label).join(" ▸ ")}
+						style={{ fontSize: 11, padding: "2px 4px", maxWidth: 200 }}
+					>
+						in {trail.at(-1)?.label}
+					</div>
+				)}
 				<MapDrawing map={map} store={store} bus={bus} large={false} />
 			</div>
 			{open && (
@@ -200,9 +232,9 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 							if (e.key === "Tab") {
 								const buttons = Array.from(
 									e.currentTarget.querySelectorAll<HTMLElement>(
-										"button, input",
+										"button, input, summary",
 									),
-								);
+								).filter(canTakeFocus);
 								const index = buttons.indexOf(
 									document.activeElement as HTMLElement,
 								);
@@ -222,7 +254,15 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 								padding: 8,
 							}}
 						>
-							<span>{map.name}</span>
+							{trail ? (
+								<MapBreadcrumb
+									store={store}
+									bus={bus}
+									onTravel={() => store.getState().setMapOpen(false)}
+								/>
+							) : (
+								<span>{map.name}</span>
+							)}
 							<button
 								ref={closeRef}
 								type="button"
@@ -281,7 +321,15 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 							monsters, with their count · violet diamond: the rift (git
 							history) · bright clearings: visited. Select a clearing or a file
 							to walk there.
+							{map.towers
+								? " Towers are folders you can go into: each shows how many files are inside it, and its monsters. Select one to climb in; the folder list below reaches every tower and clearing."
+								: ""}
 						</p>
+						<MapFolders
+							store={store}
+							bus={bus}
+							onTravel={() => store.getState().setMapOpen(false)}
+						/>
 						<fieldset
 							aria-label="Map destinations"
 							style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: 8 }}
@@ -305,6 +353,26 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 			)}
 		</>
 	);
+}
+
+/**
+ * Only what can take focus: focus() on a control inside a closed <details>
+ * (other than its own summary) does nothing, and Chrome still gives it a box
+ * (content-visibility, not display:none), so a box check alone lets the Tab
+ * cycle stick on the folder list.
+ */
+function canTakeFocus(el: HTMLElement): boolean {
+	if ((el as HTMLButtonElement).disabled || el.getClientRects().length === 0)
+		return false;
+	for (
+		let details = el.parentElement?.closest("details");
+		details;
+		details = details.parentElement?.closest("details")
+	) {
+		const ownSummary = el.tagName === "SUMMARY" && el.parentElement === details;
+		if (!details.open && !ownSummary) return false;
+	}
+	return true;
 }
 
 // The meadow the world is drawn on (the world's own grass and cobble tones),
@@ -376,9 +444,30 @@ function MapDrawing({
 			new Set(visited),
 		).map((c) => ({ ...c, weight: c.portalCount }));
 	}, [map, defeated, highlight, project, large, visited]);
+	const towers = useMemo(
+		() =>
+			mapTowers(map, defeated, highlight).map((t) => ({
+				...t,
+				center: project(t.pos),
+			})),
+		[map, defeated, highlight, project],
+	);
+	const towerIcon = large ? { w: 26, h: 34 } : { w: 13, h: 17 };
 	const labels = useMemo(
-		() => (large ? placeMapLabels(clearings) : []),
-		[clearings, large],
+		() =>
+			large
+				? placeMapLabels([
+						...clearings,
+						...towers.map((t) => ({
+							id: t.id,
+							label: t.label,
+							center: t.center,
+							r: towerIcon.h / 2,
+							weight: t.fileCount,
+						})),
+					])
+				: [],
+		[clearings, towers, large, towerIcon.h],
 	);
 	const strays = useMemo(() => roadMonsters(map, defeated), [map, defeated]);
 	const px = large ? 2 : 1;
@@ -523,8 +612,103 @@ function MapDrawing({
 					</g>
 				);
 			})}
+			{map.landing &&
+				(() => {
+					const p = project(map.landing);
+					const s = large ? 10 : 5;
+					return (
+						<rect
+							data-testid={large ? "map-landing" : undefined}
+							x={p.x - s / 2}
+							y={p.y - s / 2}
+							width={s}
+							height={s}
+							fill={ink.roadEdge}
+							stroke={ink.road}
+							strokeWidth={large ? 2 : 1}
+						>
+							<title>The stairs down</title>
+						</rect>
+					);
+				})()}
+			{towers.map((t) => {
+				const { x, y } = t.center;
+				return (
+					<g key={t.id}>
+						{t.changed.length > 0 && (
+							<polygon
+								data-testid="map-tower-changed"
+								data-tower-id={t.id}
+								data-portal-ids={JSON.stringify(t.changed)}
+								points={pixelDiscPoints(x, y, towerIcon.h / 2 + 5, px)}
+								fill="none"
+								stroke="#ffd23f"
+								strokeWidth={3}
+							/>
+						)}
+						{/* Mouse-only, like the clearing discs: the folder list below is the keyboard path. */}
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: mouse-only convenience duplicate of the folder list's buttons. */}
+						<image
+							data-testid={large ? "map-tower" : undefined}
+							data-tower-id={t.id}
+							data-file-count={t.fileCount}
+							href={assetUrl(MAP_TOWER_ICON_PATH)}
+							x={x - towerIcon.w / 2}
+							y={y - towerIcon.h / 2}
+							width={towerIcon.w}
+							height={towerIcon.h}
+							style={{ imageRendering: "pixelated", cursor: "pointer" }}
+							onClick={() => {
+								if (store.getState().guideOpen) return;
+								store.getState().setMapOpen(false);
+								bus.emit("tool:enter-space", { spaceId: t.id });
+							}}
+						>
+							<title>
+								{t.label} (tower): {t.fileCount}{" "}
+								{t.fileCount === 1 ? "file" : "files"} inside
+								{t.monsters > 0
+									? `, ${t.monsters} ${t.monsters === 1 ? "monster" : "monsters"}`
+									: ""}
+							</title>
+						</image>
+						{large && (
+							<g style={{ pointerEvents: "none" }}>
+								<rect
+									x={x - 10}
+									y={y + towerIcon.h / 2 - 2}
+									width={20}
+									height={12}
+									fill={ink.edge}
+								/>
+								<text
+									x={x}
+									y={y + towerIcon.h / 2 + 7}
+									textAnchor="middle"
+									fontSize={9}
+									fill={ink.label}
+									style={font}
+								>
+									{t.fileCount > 999 ? "999+" : t.fileCount}
+								</text>
+							</g>
+						)}
+						{t.monsters > 0 && (
+							<MonsterPip
+								x={x + towerIcon.w / 2}
+								y={y - towerIcon.h / 2 + 4}
+								count={t.monsters}
+								large={large}
+								ink={ink}
+							/>
+						)}
+					</g>
+				);
+			})}
 			{labels.map((l) => {
-				const c = clearings.find((k) => k.id === l.id);
+				const c =
+					clearings.find((k) => k.id === l.id) ??
+					towers.find((k) => k.id === l.id);
 				return (
 					<text
 						key={l.id}
