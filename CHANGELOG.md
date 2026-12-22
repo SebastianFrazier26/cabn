@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 — Rift switches no longer trip the page's CSP
+
+- **Switching universes at the rift no longer logs a Content-Security-Policy violation.** A file
+  missing from an in-browser (git universe) world resolved to a `data:,` url, which `connect-src`
+  blocks; since towers (part 4) every switch fetched the optional `towers.json` a universe never
+  has. A missing entry now resolves to one shared empty `blob:` url (`render/resolveUrl.ts`),
+  which the policy already allows and which fails every parse the same way. No policy change.
+
 ## 2026-12-22 — Folders as towers, part 4: walking into them
 
 - **A world with `towers.json` shows one space at a time.** The root shows its own clearings
