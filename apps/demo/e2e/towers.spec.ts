@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { scaled, standWithin, waitForLoadIdle } from "./helpers";
+import { scaled, standWithin, tapInOnePass, waitForLoadIdle } from "./helpers";
 import { workerPort } from "./ports";
 
 // Folders as towers (docs/superpowers/specs/2026-12-22-cabn-towers.md), on a
@@ -186,10 +186,9 @@ async function waitInSpace(page: Page, space: string): Promise<TowerSnapshot> {
  * runner, and a click on either goes through it by itself: stop walking once
  * the space starts to change, and leave the key unpressed.
  *
- * The key is tapped, down and up in one task, not page.keyboard.press: that
- * lands both in one pass of Phaser's key queue, the quick tap a slow frame
- * makes of a real press, which Keyboard.JustDown reads as no press at all.
- * 2026-12-22: Esc at the landing dropped it on Chrome for Testing, every run.
+ * The key is tapped in one pass of Phaser's key queue (tapInOnePass).
+ * 2026-12-22: a plain press of Esc at the landing was dropped on Chrome for
+ * Testing, every run.
  */
 async function standThenPress(
 	page: Page,
@@ -204,18 +203,6 @@ async function standThenPress(
 	};
 	await standWithin(page, target, radiusPx, { until: travelling });
 	if (!(await travelling())) await tapInOnePass(page, key);
-}
-
-function tapInOnePass(page: Page, key: "Enter" | "Escape"): Promise<void> {
-	return page.evaluate((k) => {
-		const keyCode = k === "Enter" ? 13 : 27;
-		for (const type of ["keydown", "keyup"]) {
-			const e = new KeyboardEvent(type, { key: k, code: k, bubbles: true });
-			// KeyboardEventInit has no keyCode, and Phaser keys on it.
-			Object.defineProperty(e, "keyCode", { value: keyCode });
-			window.dispatchEvent(e);
-		}
-	}, key);
 }
 
 /**
