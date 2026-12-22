@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22 — pnpm 12.30.1 clears a critical advisory against pnpm itself
+
+- **Tooling only: `packageManager` moves pnpm 12.5.1 -> 12.30.1** (GHSA-jg5c-8mvg-5wph,
+  global-virtual-store escape, fixed in 12.10.0). It had failed the release workflow's
+  `pnpm audit --audit-level=high`. The lockfile changes only in its pnpm entries; no published
+  package changes.
+
 ## 2026-12-22 — Esc and a run's keys no longer drop a quick tap
 
 - **Esc at the landing takes you back out every time.** The world read Esc with Phaser's
