@@ -173,8 +173,14 @@ test("signs: popup, reader, internal link walks, web link opens a tab; no sign i
 	const welcome = spots["welcome.seyn"] as Pos;
 
 	await setTimeOfDay(page, "day");
-	await standWithin(page, { x: welcome.x + 50, y: welcome.y + 20 }, 16);
+	// What matters is the popup, not the spot: the sign focuses anywhere within
+	// 84px of its board, and a tight radius around one point can sit behind
+	// scenery the player is stopped by (seen ~52px short). Stop as soon as the
+	// popup is up; the radius only bounds the walk when it isn't.
 	const popup = page.getByTestId("sign-popup");
+	await standWithin(page, { x: welcome.x + 50, y: welcome.y + 20 }, 40, {
+		until: () => popup.isVisible(),
+	});
 	await expect(popup).toBeVisible();
 	await expect(popup).toContainText("Welcome to harvest-log");
 	await expect(popup).toHaveAttribute("data-sign-path", "welcome.seyn");

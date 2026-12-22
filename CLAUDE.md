@@ -39,7 +39,7 @@ TypeScript pnpm monorepo. Node 22, ESM only, TypeScript strict, Biome for lint +
 - `CABN_TOWERS_E2E_PORT` — `towers.spec.ts`'s `cabn serve` of a small towered world it writes to a temp dir (default 5049)
 - `CABN_SPELLBOOK_E2E_PORT` — `spellbook-serve.spec.ts` (default 5044)
 - `CABN_A11Y_OWNER_E2E_PORT` — `a11y.spec.ts`'s owner server (default 5047); `CABN_TOWERS_E2E_PORT` — `towers.spec.ts` (default 5049)
-- The serve-spawning specs' defaults (5042-5049, 5539) and the preview port are all distinct, and each serve port goes through `e2e/ports.ts`'s `workerPort()`, which adds 100 per parallel worker slot (`TEST_PARALLEL_INDEX`), so two workers running the same spec (`--repeat-each`) don't collide either; override them all per worktree. A new serve spec takes its port through `workerPort()` too
+- The serve-spawning specs' defaults (5042-5049, 5539) and the preview port are all distinct, and each serve port goes through `e2e/ports.ts`'s `workerPort()`, which adds 100 per parallel worker slot (`TEST_PARALLEL_INDEX`), so two workers running the same spec (`--repeat-each`) don't collide either; override them all per worktree. Because each slot adds 100, two worktrees' overrides must sit at least 100 × their worker count apart (e.g. 5042 and 5342 are fine up to 3 workers), or one worktree's second slot lands on the other's first. A new serve spec takes its port through `workerPort()` too
 - `CABN_REVIEW_SHOTS=1` — specs that support it write review screenshots under `assets/generated/review/<topic>/`; `CABN_REVIEW_PREFIX` (default `after`) and `CABN_SHOT_SUFFIX` name them in the specs that read them
 - `CABN_E2E_LIVE_WEB=1` — `embeds.spec.ts` loads the real sites instead of stubs
 - `CABN_PERF=1` — `monsters.spec.ts` logs frame-time stats
