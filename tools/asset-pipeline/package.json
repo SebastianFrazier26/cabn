@@ -20,10 +20,11 @@
 		"ui": "tsx src/ui-frames.ts",
 		"guide": "tsx src/guide-npc.ts",
 		"signpost": "tsx src/signpost.ts",
+		"group-signs": "tsx src/group-signs.ts",
 		"pets": "tsx src/pets.ts",
 		"shadow": "tsx src/shadow-art.ts",
 		"runtime-webp": "tsx src/runtime-webp.ts",
-		"generate": "pnpm run palette && pnpm run recover && pnpm run matte && pnpm run placeholders && pnpm run soften && pnpm run animate && pnpm run portal-variants && pnpm run bonfire && pnpm run composite && pnpm run world-art && pnpm run guide && pnpm run signpost && pnpm run pets && pnpm run shadow && pnpm run runtime-webp && pnpm run preview"
+		"generate": "pnpm run palette && pnpm run recover && pnpm run matte && pnpm run placeholders && pnpm run soften && pnpm run animate && pnpm run portal-variants && pnpm run bonfire && pnpm run composite && pnpm run world-art && pnpm run guide && pnpm run signpost && pnpm run group-signs && pnpm run pets && pnpm run shadow && pnpm run runtime-webp && pnpm run preview"
 	},
 	"dependencies": {
 		"gifenc": "^1.0.3",

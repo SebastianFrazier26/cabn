@@ -411,6 +411,14 @@ export function archVariantLabel(id: ArchVariantId): string {
 	return SPECS[id].label;
 }
 
+/** The keystone plaque's inks and its 8x5 emblem, which the group signposts carry too (group-sign.ts). */
+export function archVariantPlaque(id: ArchVariantId): {
+	plaque: VariantSpec["plaque"];
+	emblem: readonly string[];
+} {
+	return { plaque: SPECS[id].plaque, emblem: SPECS[id].emblem };
+}
+
 /** A light colour per variant for glow/contact-sheet use — the rune's glowing ink. */
 export function archVariantRune(id: ArchVariantId): number {
 	return SPECS[id].rune[0];

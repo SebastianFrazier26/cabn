@@ -1,5 +1,37 @@
 # Changelog
 
+## 2026-12-22 — Map markers merge where they overlap, monster counts on the map, signposts between arch groups
+
+Owner rulings of 2026-12-22 on the PR #58 follow-ups.
+
+- **Clearing markers that would overlap on the map merge into one.** At the map's own scale
+  (the minimap and the large map each decide for themselves), any two clearing discs that
+  would touch become one marker showing their combined file count, monster count and changed
+  files; it is re-checked after every merge, since a merged disc is larger
+  (`mergeOverlappingClearings` in `systems/worldMap.ts`). The marker keeps the root's, else the
+  fullest clearing's, name and walk target, its tooltip lists every clearing in it, and it is
+  bright only when all of them are visited. Markers carry `data-cluster-ids` (JSON) and
+  `data-walk-to`.
+- **Monster markers on the large map show the count.** The red marker is a pixel disc with the
+  number of undefeated monsters inside, "99+" past 99; the minimap keeps the small bare pip, where
+  a number would be unreadable. ~~with a small red pip if monsters are on its arches (the count
+  is in the tooltip)~~ in the 2026-12-21 entry is superseded by this.
+- **A small gap and a signpost where a clearing's arches change type.** Where two arch groups
+  meet within a ring, the ring opens a gap of up to a third of an arch slot (64px) and a wooden
+  waymarker stands in it carrying the plaque and emblem of the group it opens
+  (`spreadGroups` in `systems/portalRing.ts`, `render/groupSigns.ts`; art from
+  `tools/asset-pipeline`'s `group-signs` script, `prop_group_signs_soft.webp`, one frame per arch
+  type plus the plain arch). It is square and capped, a shade smaller than a `.seyn` signpost,
+  and decoration only: nothing to read or bump into. Only room a ring already has is used: each
+  run of arches between two gates keeps its end arches where they were, or widens only into grass
+  past their gate clearance, and arches stay a slot apart, so no ring grows, every gate keeps its
+  clearance and the converter's budget (and its parity with the engine) is unchanged. The cost:
+  a ring packed to its budget opens no gap there, so no signpost. On cabn's own world 12 of 37
+  group changes get one (SafeAscent: 12 of 21); the rest sit in packed rings or already fall at
+  a path or between two rings.
+- Webs stay the default, and the web ring spacing (288px apart, none nearer the bonfire than
+  360px) is unchanged.
+
 ## 2026-12-21 — A quieter map in the game's own look, arches grouped by type
 
 - **The map draws one marker per clearing, with its file count.** It drew a cyan square for every
