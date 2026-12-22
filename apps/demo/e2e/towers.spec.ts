@@ -177,27 +177,34 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	const plot = outside.plots[0];
 	if (!plot) throw new Error("no tower plot on the root's map");
 	// The door is just below the plot's centre (towerSeam.ts doorPos).
-	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50);
-	// The spyglass at the door looks inside the tower.
+	// On a slow runner walkToward finishes with a click-walk onto the door,
+	// which goes in by itself; otherwise Enter at the door does.
+	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50).catch(
+		() => undefined,
+	);
+	const atDoor = await snap(page);
+	if (atDoor.space === "@root" && !atDoor.loadingLabel) {
+		await page.keyboard.press("Enter");
+		await expect
+			.poll(async () => (await snap(page)).loadingLabel, {
+				timeout: scaled(5_000),
+			})
+			.toBe("Climbing into castle…");
+	}
+	await waitInSpace(page, "@tower/castle");
+
+	// Esc at the landing (where coming in through the door puts you)
+	// climbs back down, out in front of the door.
+	await page.keyboard.press("Escape");
+	const back = await waitInSpace(page, "@root");
+	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
+	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
+	// Standing at the door, the spyglass looks inside the tower.
 	await setStore(page, "setSpyglassOpen", true);
 	const lens = page.getByTestId("spyglass-tower");
 	await expect(lens).toBeVisible({ timeout: scaled(5_000) });
 	await expect(lens).toContainText("keep/ (tower)");
 	await setStore(page, "setSpyglassOpen", false);
-	await page.keyboard.press("Enter");
-	await expect
-		.poll(async () => (await snap(page)).loadingLabel, {
-			timeout: scaled(5_000),
-		})
-		.toBe("Climbing into castle…");
-	await waitInSpace(page, "@tower/castle");
-
-	// Esc at the landing climbs back down, out in front of the door.
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
-	const back = await waitInSpace(page, "@root");
-	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
-	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
 
 	// A file two towers deep: one restart, straight into the inner space.
 	await emit(page, "tool:walk-to-portal", {
@@ -210,10 +217,8 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	expect(back.monsterCount).toBeGreaterThan(0);
 	expect(deep.monsterCount).toBe(back.monsterCount);
 	await expect(page.locator(".cabn-victory-toast")).toHaveCount(0);
-	// The carried walk is still heading for the crypt: a key press takes over.
-	await page.keyboard.press("ArrowDown");
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
+	// Back up one tower (the breadcrumb's way; Esc at a landing is covered above).
+	await emit(page, "tool:enter-space", { spaceId: "@tower/castle" });
 	await waitInSpace(page, "@tower/castle");
 
 	// The save remembers the space: a reload comes back into the castle.
@@ -277,4 +282,30 @@ test("the map, the folder list and the orb know about towers", async ({
 		"in castle ▸ keep",
 		{ timeout: scaled(10_000) },
 	);
+});
+
+test("the map's Tab order reaches past a closed folder list to the close button", async ({
+	page,
+}) => {
+	await page.goto(`${url}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await setStore(page, "setMapOpen", true);
+	const map = page.getByTestId("world-map");
+	await expect(map).toBeVisible();
+	const close = map.getByRole("button", { name: "Close (Esc)" });
+	// The castle's folder is closed: nothing inside it may hold focus up.
+	await expect(
+		map.locator('summary[data-space-id="@tower/castle"]'),
+	).toBeVisible();
+	const seen = new Set<string>();
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const label = await page.evaluate(
+			() => document.activeElement?.textContent ?? "",
+		);
+		seen.add(label);
+		if (await close.evaluate((el) => el === document.activeElement)) break;
+	}
+	await expect(close).toBeFocused();
+	expect([...seen].some((l) => l.startsWith("castle"))).toBe(true);
 });

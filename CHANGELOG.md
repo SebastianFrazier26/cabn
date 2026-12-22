@@ -18,6 +18,9 @@
 - **The spyglass at a tower's door looks inside it**: its clearings and the towers within, each a
   walk or a climb away.
 - **Orb results say which tower a file is in** ("in packages ▸ engine ▸ src").
+- **Keyboard and screen readers**: Tab in the open map moves only through controls that can
+  take focus (it used to stick on a closed folder), and after a climb a status line says which
+  tower you're now in; focus stays on the page, where the game reads its keys.
 
 ## 2026-12-22 — Folders as towers, part 4: walking into them
 
