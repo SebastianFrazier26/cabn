@@ -6,6 +6,7 @@ import {
 	type SpaceNode,
 	type Tower,
 	type TowersFile,
+	type WorldLayerManifest,
 	type WorldManifest,
 } from "@cabn/world-schema";
 import type { TowerStoreys } from "../assetPaths.js";
@@ -484,4 +485,57 @@ function clearingLabel(
 		? / \(\d+\)$/.exec(cluster.label)?.[0]
 		: undefined;
 	return annex ? `${rel}${annex}` : rel;
+}
+
+/**
+ * The part of a world layer one space shows: the layer clusters whose
+ * nearest visible ancestor is in it, at their positions in this space's
+ * layout (the layer's `spaces`), and everything of the layer hanging off
+ * them. Null for a layer computed without spaces: it fits only the flat
+ * world.json layout.
+ */
+export function layerForSpace(
+	layer: WorldLayerManifest,
+	view: Pick<WorldManifest, "clusters" | "portals">,
+	spaceId: string,
+): WorldLayerManifest | null {
+	if (!layer.spaces) return null;
+	const pos = new Map<string, { x: number; y: number }>();
+	for (const s of layer.spaces) if (s.space === spaceId) pos.set(s.id, s.pos);
+	const clusters = layer.clusters.flatMap((c) => {
+		const at = pos.get(c.id);
+		return at ? [{ ...c, pos: at }] : [];
+	});
+	const kept = new Set(clusters.map((c) => c.id));
+	const known = new Set([...view.clusters.map((c) => c.id), ...kept]);
+	const paths = layer.paths.filter(
+		(p) =>
+			known.has(p.from) &&
+			known.has(p.to) &&
+			(kept.has(p.from) || kept.has(p.to)),
+	);
+	const pathIds = new Set(paths.map((p) => `${p.from}::${p.to}`));
+	const portals = layer.portals.filter((p) => kept.has(p.clusterId));
+	const portalIds = new Set(portals.map((p) => p.id));
+	const allPortals = new Set([...view.portals.map((p) => p.id), ...portalIds]);
+	const onLayer = (m: { portalId?: string; pathId?: string }) =>
+		(m.portalId !== undefined && portalIds.has(m.portalId)) ||
+		(m.pathId !== undefined && pathIds.has(m.pathId));
+	return {
+		...layer,
+		clusters,
+		paths,
+		portals,
+		monsters: layer.monsters.filter(onLayer),
+		extendedMonsters: layer.extendedMonsters.filter(onLayer),
+		signs: layer.signs.filter((s) =>
+			s.anchor.kind === "portal"
+				? allPortals.has(s.anchor.id)
+				: known.has(s.anchor.id),
+		),
+		textSha256: Object.fromEntries(
+			Object.entries(layer.textSha256).filter(([path]) => portalIds.has(path)),
+		),
+		spaces: layer.spaces.filter((s) => kept.has(s.id)),
+	};
 }

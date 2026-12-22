@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 6: layers, universes and pets across spaces
+
+- **The owner's shadow layer shows inside towers.** A hidden folder appears in the space of the
+  nearest visible folder it hangs off (inside `packages/engine` for `packages/engine/.notes`),
+  fitted around that space's own layout: `cabn serve --owner` now places the shadow clearings
+  per space (`placeShadowInSpaces` in `converter/src/shadowLayout.ts`) and sends those positions
+  with the layer (`spaces`, an optional field of the layer manifest). Switching the layer on or
+  off keeps you in the same tower, at the same spot. Hidden folders never become towers. A layer
+  without per-space positions still shows over the flat world, as before. (Supersedes part 4's
+  "any world while a layer shows is the flat world".)
+- **Universes have towers too**: a branch converted in the browser gets its own `towers.json`,
+  which the in-memory world serves like any other sidecar.
+- **Pets see every space's files**, not only those of the space you're in; "review in spellbook"
+  travels to the file's space first (part 4).
+- **Group signposts sink and rise with their arches** when a layer hides the base world, instead
+  of staying put while the arches go.
+
 ## 2026-12-22 — Folders as towers, part 5: the map knows the towers
 
 - **The map shows the page you're on, with each tower on it as a tower.** A tower marker (the

@@ -103,6 +103,22 @@ function layer(): WorldLayerDelta {
 }
 
 describe("world layer delta", () => {
+	test("tower-space positions must name layer clusters", () => {
+		const ok = layer();
+		const id = ok.clusters[0]?.id ?? "";
+		expect(
+			worldLayerIssues(base, {
+				...ok,
+				spaces: [{ id, space: "@root", pos: { x: 1, y: 2 } }],
+			}),
+		).toEqual([]);
+		expect(
+			worldLayerIssues(base, {
+				...ok,
+				spaces: [{ id: "nope", space: "@root", pos: { x: 1, y: 2 } }],
+			}),
+		).toEqual(['space position for "nope" names no layer cluster']);
+	});
 	test("a well-formed layer parses and fits its base", () => {
 		expect(() => WorldLayerDeltaSchema.parse(layer())).not.toThrow();
 		expect(worldLayerIssues(base, layer())).toEqual([]);

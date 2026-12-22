@@ -181,6 +181,13 @@ doors from the root.
 6. **Layers, universes, pets** across spaces: hidden clusters go into the nearest visible
    ancestor's space, `placeShadowClusters` per space, hidden folders never towers in MVP;
    universes load `towers.json` too. Tests: shadowLayout, shadow-owner.spec.
+   Delivered (2026-12-22, PR 6): the layer manifest gains optional `spaces` ({id, space, pos} per
+   layer cluster); `convertShadow` fills it when given the base bundle's towers.json
+   (`placeShadowInSpaces`: per space, centre first, plots and landing as obstacles); the engine
+   shows `layerForSpace` (`systems/towerSpaces.ts`) of it in each space and keeps the space
+   through a layer switch; a layer without `spaces` keeps the flat world. Universes needed no
+   change (in-browser `convert` writes towers.json; the memory world serves it). Pets read the
+   whole world's files. Group signs join the base arch riser.
 7. **Docs and checks**: USER_GUIDE, guide tips, CHANGELOG, changesets; `CABN_LARGE_WORLD` spec
    times tower entry (< 1.5 s), RenderTexture count bounded. Then the owner releases and the site
    PR bumps engine/cli/world-schema and rebuilds the worlds.

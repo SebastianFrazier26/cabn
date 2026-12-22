@@ -29,16 +29,58 @@ const FIXTURE: Record<string, string> = {
 	"castle/keep/banner.md": "# Banner\n",
 	"castle/keep/crypt/bones.md": "# Bones\n",
 	"castle/keep/crypt/urn.md": "# Urn\n",
+	// Hidden: only the owner's shadow layer shows it, inside the castle.
+	"castle/.secret/plan.md": "# The plan\n",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "..", "..", "packages", "cli", "dist", "main.js");
 const PORT = workerPort(Number(process.env.CABN_TOWERS_E2E_PORT ?? 5049));
+const OWNER_PORT = workerPort(
+	Number(process.env.CABN_TOWERS_OWNER_E2E_PORT ?? 5050),
+);
 
 let root: string;
 let serve: ChildProcess | undefined;
+let ownerServe: ChildProcess | undefined;
 let url: string;
+let ownerUrl: string;
 let serveOutput = "";
+
+function startServe(
+	port: number,
+	extra: string[],
+): Promise<{ child: ChildProcess; url: string }> {
+	let output = "";
+	const child = spawn(
+		process.execPath,
+		[CLI, "serve", root, "--port", String(port), "--offline", ...extra],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	child.stderr?.on("data", (c: Buffer) => {
+		output += c.toString();
+	});
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error(`cabn serve never printed its url: ${output}`)),
+			60_000,
+		);
+		child.stdout?.on("data", (c: Buffer) => {
+			output += c.toString();
+			const m =
+				/cabn serve: (http:\/\/127\.0\.0\.1:\d+\/\?token=[0-9a-f]+)/.exec(
+					output,
+				);
+			if (m?.[1]) {
+				clearTimeout(timer);
+				resolve({ child, url: m[1] });
+			}
+		});
+		child.once("exit", (code) =>
+			reject(new Error(`cabn serve exited (${code}): ${output}`)),
+		);
+	});
+}
 
 test.beforeAll(async () => {
 	test.setTimeout(90_000);
@@ -79,6 +121,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+	ownerServe?.kill("SIGINT");
 	serve?.kill("SIGINT");
 	await new Promise((r) => setTimeout(r, 300));
 	if (serve && serve.exitCode === null) serve.kill("SIGKILL");
@@ -358,4 +401,66 @@ test("the map's Tab order reaches past a closed folder list to the close button"
 	}
 	await expect(close).toBeFocused();
 	expect([...seen].some((l) => l.startsWith("castle"))).toBe(true);
+});
+
+interface LayerSnapshot {
+	space: string | null;
+	activeLayerId: string | null;
+	layerClusters: string[];
+}
+
+function layerSnap(page: Page): Promise<LayerSnapshot> {
+	return page.evaluate(() => {
+		const s = (
+			window as unknown as {
+				__cabnStore: {
+					getState(): {
+						spaceTrail: { id: string }[] | null;
+						activeLayerId: string | null;
+						worldMap: { clusters: { id: string; layer?: true }[] } | null;
+					};
+				};
+			}
+		).__cabnStore.getState();
+		return {
+			space: s.spaceTrail?.at(-1)?.id ?? null,
+			activeLayerId: s.activeLayerId,
+			layerClusters: (s.worldMap?.clusters ?? [])
+				.filter((c) => c.layer)
+				.map((c) => c.id),
+		};
+	});
+}
+
+test("owner: the shadow layer shows inside a tower, where its hidden folder lives", async ({
+	page,
+}) => {
+	test.setTimeout(scaled(150_000));
+	({ child: ownerServe, url: ownerUrl } = await startServe(OWNER_PORT, [
+		"--owner",
+		"--no-history",
+	]));
+	await page.goto(`${ownerUrl}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await emit(page, "tool:walk-to-portal", { portalId: "castle/gate.md" });
+	await waitInSpace(page, "@tower/castle");
+	await emit(page, "layer:toggle", { layerId: "shadow" });
+	await expect
+		.poll(async () => (await layerSnap(page)).activeLayerId, {
+			timeout: scaled(30_000),
+		})
+		.toBe("shadow");
+	await waitForLoadIdle(page);
+	// Still in the castle, with the hidden folder as a layer clearing here.
+	const shown = await layerSnap(page);
+	expect(shown.space).toBe("@tower/castle");
+	expect(shown.layerClusters).toHaveLength(1);
+	await emit(page, "layer:toggle", { layerId: "shadow" });
+	await expect
+		.poll(async () => (await layerSnap(page)).activeLayerId, {
+			timeout: scaled(30_000),
+		})
+		.toBeNull();
+	await waitForLoadIdle(page);
+	expect((await layerSnap(page)).space).toBe("@tower/castle");
 });

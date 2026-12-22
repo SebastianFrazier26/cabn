@@ -36,7 +36,7 @@ TypeScript pnpm monorepo. Node 22, ESM only, TypeScript strict, Biome for lint +
 - `CABN_OWNER_KEY_E2E_PORT` — `owner-key.spec.ts` (default `CABN_OWNER_E2E_PORT` + 3, so 5045)
 - `CABN_SHADOW_E2E_PORT` — `shadow-owner.spec.ts` (default 5043)
 - `loading-screen-owner.spec.ts` serves on `CABN_OWNER_E2E_PORT` + 6 (default 5048); it has no variable of its own
-- `CABN_TOWERS_E2E_PORT` — `towers.spec.ts`'s `cabn serve` of a small towered world it writes to a temp dir (default 5049)
+- `CABN_TOWERS_E2E_PORT` — `towers.spec.ts`'s `cabn serve` of a small towered world it writes to a temp dir (default 5049); `CABN_TOWERS_OWNER_E2E_PORT` its `--owner` serve for the shadow layer inside a tower (default 5050)
 - `CABN_SPELLBOOK_E2E_PORT` — `spellbook-serve.spec.ts` (default 5044)
 - `CABN_A11Y_OWNER_E2E_PORT` — `a11y.spec.ts`'s owner server (default 5047); `CABN_TOWERS_E2E_PORT` — `towers.spec.ts` (default 5049)
 - The serve-spawning specs' defaults (5042-5049, 5539) and the preview port are all distinct, and each serve port goes through `e2e/ports.ts`'s `workerPort()`, which adds 100 per parallel worker slot (`TEST_PARALLEL_INDEX`), so two workers running the same spec (`--repeat-each`) don't collide either; override them all per worktree. Because each slot adds 100, two worktrees' overrides must sit at least 100 × their worker count apart (e.g. 5042 and 5342 are fine up to 3 workers), or one worktree's second slot lands on the other's first. A new serve spec takes its port through `workerPort()` too
