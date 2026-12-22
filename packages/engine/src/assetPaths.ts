@@ -252,6 +252,75 @@ export const WORLD_FOUNTAIN_GEM_PATH = `${ASSET_BASE}/placeholders/prop_world_fo
 export const SHELF_CABIN_KEY = "shelf-cabin";
 export const SHELF_CABIN_PATH = `${ASSET_BASE}/placeholders/prop_shelf_cabin_soft.webp`;
 
+// Towers (2026-12-22, docs/superpowers/specs/2026-12-22-cabn-towers.md):
+// tools/asset-pipeline's gen-tower-art.ts (world-art/tower.ts and
+// castle-interior.ts). Props density, drawn unscaled; frame sizes are source
+// px and checked against the grids by the pipeline's tower-art test. A
+// tower is two layers with disjoint pixels: the body (never tinted) and a
+// tint strip (roof, banner, flag; one frame per flag pose) the scene
+// multiplies by the world colour.
+export const TOWER_STOREY_COUNTS = [2, 3, 4] as const;
+export type TowerStoreys = (typeof TOWER_STOREY_COUNTS)[number];
+export const TOWER_FRAME_WIDTH = 96;
+export const TOWER_FLAG_FRAME_COUNT = 4;
+export function towerFrameHeight(storeys: TowerStoreys): number {
+	return 100 + 40 * storeys;
+}
+export function towerBodyKey(storeys: TowerStoreys): string {
+	return `tower-${storeys}-body`;
+}
+export function towerBodyPath(storeys: TowerStoreys): string {
+	return `${ASSET_BASE}/placeholders/tower_${storeys}_body_soft.webp`;
+}
+export function towerTintKey(storeys: TowerStoreys): string {
+	return `tower-${storeys}-tint`;
+}
+export function towerTintPath(storeys: TowerStoreys): string {
+	return `${ASSET_BASE}/placeholders/tower_${storeys}_tint_strip_soft.webp`;
+}
+/** The stairwell at a tower space's centre, in place of the bonfire. */
+export const TOWER_LANDING_KEY = "tower-landing";
+export const TOWER_LANDING_PATH = `${ASSET_BASE}/placeholders/tower_landing_soft.webp`;
+export const MAP_TOWER_ICON_PATH = `${ASSET_BASE}/placeholders/ui_map_tower_soft.webp`;
+/** Same layout as the biome sheets (BIOME_TILE_*), so groundTiles.ts autotiles it unchanged. */
+export const CASTLE_FLOOR_SHEET_KEY = "castle-floor-tiles";
+export const CASTLE_FLOOR_SHEET_PATH = `${ASSET_BASE}/placeholders/castle_floor_tiles_soft.webp`;
+/** One bay of the hall's back wall, tiling horizontally; its window glass is transparent. */
+export const CASTLE_WALL_KEY = "castle-wall";
+export const CASTLE_WALL_PATH = `${ASSET_BASE}/placeholders/castle_wall_soft.webp`;
+/** The sky behind the windows, tiling horizontally. */
+export const CASTLE_SKY_KEY = "castle-sky";
+export const CASTLE_SKY_PATH = `${ASSET_BASE}/placeholders/castle_sky_soft.webp`;
+export const CASTLE_CLOUD_NAMES = ["large", "small"] as const;
+export type CastleCloudName = (typeof CASTLE_CLOUD_NAMES)[number];
+export function castleCloudKey(name: CastleCloudName): string {
+	return `castle-cloud-${name}`;
+}
+export function castleCloudPath(name: CastleCloudName): string {
+	return `${ASSET_BASE}/placeholders/castle_cloud_${name}_soft.webp`;
+}
+export const CASTLE_DRAGON_NAMES = ["red", "teal"] as const;
+export type CastleDragonName = (typeof CASTLE_DRAGON_NAMES)[number];
+export const CASTLE_DRAGON_FRAME_WIDTH = 56;
+export const CASTLE_DRAGON_FRAME_HEIGHT = 36;
+export const CASTLE_DRAGON_FRAME_COUNT = 4;
+export function castleDragonKey(name: CastleDragonName): string {
+	return `castle-dragon-${name}`;
+}
+export function castleDragonPath(name: CastleDragonName): string {
+	return `${ASSET_BASE}/placeholders/castle_dragon_${name}_strip_soft.webp`;
+}
+export const CASTLE_TORCH_KEY = "castle-torch";
+export const CASTLE_TORCH_PATH = `${ASSET_BASE}/placeholders/castle_torch_strip_soft.webp`;
+export const CASTLE_TORCH_FRAME_WIDTH = 24;
+export const CASTLE_TORCH_FRAME_HEIGHT = 48;
+export const CASTLE_TORCH_FRAME_COUNT = 4;
+/** Two layers like the tower: the cloth (tinted, drawn first) and the rod, trim and emblem over it. */
+export const CASTLE_BANNER_KEY = "castle-banner";
+export const CASTLE_BANNER_PATH = `${ASSET_BASE}/placeholders/castle_banner_soft.webp`;
+export const CASTLE_BANNER_CLOTH_KEY = "castle-banner-cloth";
+export const CASTLE_BANNER_CLOTH_PATH = `${ASSET_BASE}/placeholders/castle_banner_cloth_soft.webp`;
+
 // The guide NPC (tools/asset-pipeline's pixelmaps/guide-npc.ts): three idle
 // frames on the player's own 24x32 grid at soften's cellSize 16, so she's
 // drawn at the player's 0.125 scale and stands exactly as tall. Frame size

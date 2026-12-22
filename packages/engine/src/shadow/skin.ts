@@ -110,6 +110,7 @@ export const NETHER_SKIN: WorldSkin = {
 		maxPools: 220,
 	},
 	parchment: T.parchment,
+	tower: null,
 };
 
 /** M2's name for the realm's skin, kept so existing imports still resolve. */

@@ -10,12 +10,15 @@ import {
 	ANIMATED_MONSTER_SPECIES,
 	BATTLE_FX_MONSTER_SPECIES,
 	BONFIRE_FRAME_COUNT,
+	CASTLE_CLOUD_NAMES,
+	CASTLE_DRAGON_NAMES,
 	MONSTER_DEFEAT_FRAME_COUNT,
 	PATH_COBBLE_COUNT,
 	PATH_STAMP_COUNT,
 	PROP_NAMES,
 	SCENERY_NAMES,
 	SKYLINE_PIECES,
+	TOWER_STOREY_COUNTS,
 	UI_ICON_NAMES,
 	UI_SCREEN_NAMES,
 	UI_SPARKLE_COLORS,
@@ -87,6 +90,14 @@ const PATH_HELPER_DOMAINS: Record<string, () => string[]> = {
 			assetPaths.skylinePath(p, "day"),
 			assetPaths.skylinePath(p, "night"),
 		]),
+	towerBodyPath: () =>
+		TOWER_STOREY_COUNTS.map((n) => assetPaths.towerBodyPath(n)),
+	towerTintPath: () =>
+		TOWER_STOREY_COUNTS.map((n) => assetPaths.towerTintPath(n)),
+	castleCloudPath: () =>
+		CASTLE_CLOUD_NAMES.map((n) => assetPaths.castleCloudPath(n)),
+	castleDragonPath: () =>
+		CASTLE_DRAGON_NAMES.map((n) => assetPaths.castleDragonPath(n)),
 	pathCobblePath: () =>
 		range(PATH_COBBLE_COUNT).map((i) => assetPaths.pathCobblePath(i)),
 	"OPTIONAL_ASSET_PATHS.bonfireFrame": () =>

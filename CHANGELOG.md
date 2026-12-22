@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 3: the art
+
+- **Tower art, generated like the rest of the world art** (`tools/asset-pipeline`'s
+  `pnpm tower-art`: `world-art/tower.ts`, `world-art/castle-interior.ts`; owner ruling 2026-12-22:
+  "Indoor castle look/stone floors/etc. windows with clouds/dragons in the background"). Outside:
+  one round stone tower in 2, 3 or 4 storeys (by folder size), a lit open door, lit windows, and
+  a roof, banner and waving flag (4 frames) drawn in light neutrals on their own layer for the
+  scene to tint with the world colour. Inside: a flagstone floor sheet in the biome sheets'
+  layout (so the ground autotiler takes it as is) with a raised kerb at its edges, a tiling back
+  wall with arched windows, a sky to show through them, two clouds and two dragons (red, teal;
+  4 wing frames) for a parallax backdrop, a flickering wall torch, a two-layer banner, the
+  stairwell landing that replaces the bonfire, and a map marker. All of it ships as WebP in
+  `@cabn/cli`'s bundle; nothing draws it yet (the scene part does).
+- The tower is 96px wide and the landing 112px, both inside the 180px ring every clearing
+  already gets, so the converter needs no minimum radius for plots or landings.
+- A world layer's skin can redraw tower exteriors and the indoor floor (`WorldSkin.tower`, null by
+  default, all or nothing like the arch).
+
+
 ## 2026-12-22 — Map markers merge where they overlap, monster counts on the map, signposts between arch groups
 
 Owner rulings of 2026-12-22 on the PR #58 follow-ups.

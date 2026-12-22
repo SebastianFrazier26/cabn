@@ -150,6 +150,12 @@ doors from the root.
    Pokemon B/W feel. Shadow-skin `tower` field (null default). Generated in
    `tools/asset-pipeline/src/world-art/tower.ts` (+ interior module). Tests: asset-pipeline,
    bundled-assets, check:packs.
+   Delivered (2026-12-22): `pnpm -F @cabn/asset-pipeline tower-art`. Tower 96px wide (2/3/4
+   storeys: 180/220/260px tall), landing 112x92px: inside the 180px default ring, so the converter
+   needs no minimum radius for plots or landings. Tower and banner are two layers with disjoint
+   pixels: the body (never tinted, carries every outline) and the tint layer (light neutrals,
+   multiplied by the world colour). Storeys by folder size: `towerStoreysFor` in
+   `engine/systems/towerSpaces.ts` (< 100 files 2, < 300 files 3, else 4).
 4. **Scene**: space restart, enter/exit, loading tracker, per-space save, Esc, cross-space walks,
    chunk guard (file-less nodes never load a chunk), interior drawing with the castle tileset and
    window backdrop. Tests: forced-tower demo fixture; Playwright enter/exit/orb walk; one @core.

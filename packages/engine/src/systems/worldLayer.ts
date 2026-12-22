@@ -16,7 +16,12 @@ import {
 	type WorldManifest,
 	type WorldPath,
 } from "@cabn/world-schema";
-import type { PropName, SceneryName, SkylinePiece } from "../assetPaths.js";
+import type {
+	PropName,
+	SceneryName,
+	SkylinePiece,
+	TowerStoreys,
+} from "../assetPaths.js";
 import type { GlowParams } from "../fx/glowParams.js";
 import type { PixelThemeTokens } from "../react/pixelThemeTokens.js";
 import type { WorldSearchIndex } from "../react/useWorldSearchIndex.js";
@@ -175,6 +180,23 @@ export interface WorldSkin {
 	pathGlow: SkinPathGlow | null;
 	/** A tiling texture for the file view's parchment (drawn over parchmentTint). */
 	parchment: SkinImage | null;
+	/** Tower art the layer redraws; all or nothing, like the arch. */
+	tower: SkinTower | null;
+}
+
+/** Each the same pixel size as the original: tower bodies by storey count, and the indoor floor (castle_floor_tiles layout). */
+export interface SkinTower {
+	exterior: Partial<Record<TowerStoreys, SkinImage>>;
+	floorTiles: SkinSheet | null;
+}
+
+function skinTowerTextures(t: SkinTower): SkinImage[] {
+	return [
+		...Object.values<SkinImage | undefined>(t.exterior).filter(
+			(i): i is SkinImage => i !== undefined,
+		),
+		...(t.floorTiles ? [t.floorTiles] : []),
+	];
 }
 
 /** Marks a layer's entries (map, search badge) when its skin names no UI palette. */
@@ -214,6 +236,7 @@ export const DEFAULT_SKIN: WorldSkin = {
 	ambient: null,
 	pathGlow: null,
 	parchment: null,
+	tower: null,
 };
 
 /** Every texture a skin names, each once (the load list for WorldScene's preload). */
@@ -240,6 +263,7 @@ export function skinTextures(skin: WorldSkin): (SkinImage | SkinSheet)[] {
 	add(skin.ambient?.ash.texture);
 	add(skin.ambient?.embers.texture);
 	add(skin.parchment);
+	for (const t of skin.tower ? skinTowerTextures(skin.tower) : []) add(t);
 	return out;
 }
 
@@ -296,6 +320,8 @@ export function resolveSkin(
 				? skin.ambient
 				: null,
 		parchment: ok(skin.parchment) ? skin.parchment : null,
+		tower:
+			skin.tower && skinTowerTextures(skin.tower).every(ok) ? skin.tower : null,
 	};
 }
 
