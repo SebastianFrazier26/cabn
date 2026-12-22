@@ -114,6 +114,22 @@ export const PLACEHOLDERS = [
 		"shelf_cabin",
 	].map((name) => `prop_${name}_soft.webp`),
 	"fx_spark.webp",
+	// Towers (assetPaths.ts TOWER_STOREY_COUNTS, TOWER_LANDING, MAP_TOWER_ICON,
+	// CASTLE_*): tools/asset-pipeline's gen-tower-art.ts.
+	...[2, 3, 4].flatMap((n) => [
+		`tower_${n}_body_soft.webp`,
+		`tower_${n}_tint_strip_soft.webp`,
+	]),
+	"tower_landing_soft.webp",
+	"ui_map_tower_soft.webp",
+	"castle_floor_tiles_soft.webp",
+	"castle_wall_soft.webp",
+	"castle_sky_soft.webp",
+	...["large", "small"].map((name) => `castle_cloud_${name}_soft.webp`),
+	...["red", "teal"].map((name) => `castle_dragon_${name}_strip_soft.webp`),
+	"castle_torch_strip_soft.webp",
+	"castle_banner_soft.webp",
+	"castle_banner_cloth_soft.webp",
 	// React UI art (assetPaths.ts UI_ICON_NAMES, UI_TOOL_ICON_NAMES,
 	// UI_SCREEN_NAMES, UI_SPARKLE_COLORS) — ToolHotbar, SpellbookToolbar, the
 	// tool screens; ui_icon_sign is listed above with the signpost.

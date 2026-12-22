@@ -355,4 +355,22 @@ describe("skin resolution", () => {
 		expect(skin.grade).toBe(NETHER_SKIN.grade);
 		expect(skinTextures(skin).every((t) => !missing.has(t.key))).toBe(true);
 	});
+
+	it("loads a skin's tower art and drops all of it when any piece is missing", () => {
+		const tower = {
+			exterior: { 2: { key: "t2", path: "/t2.png" } },
+			floorTiles: {
+				key: "floor",
+				path: "/floor.png",
+				frameWidth: 32,
+				frameHeight: 32,
+				frames: 20,
+			},
+		};
+		const skin = { ...DEFAULT_SKIN, id: "towered", tower };
+		expect(skinTextures(skin).map((t) => t.key)).toEqual(["t2", "floor"]);
+		expect(resolveSkin(skin, () => true).tower).toBe(tower);
+		expect(resolveSkin(skin, (k) => k !== "floor").tower).toBeNull();
+		expect(DEFAULT_SKIN.tower).toBeNull();
+	});
 });

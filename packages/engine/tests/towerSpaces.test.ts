@@ -18,6 +18,7 @@ import {
 	route,
 	spaceOfCluster,
 	spaceView,
+	towerStoreysFor,
 } from "../src/systems/towerSpaces.js";
 import {
 	type ArchCluster,
@@ -260,5 +261,13 @@ describe.each(["cabn", "safeascent"])("the %s world's spaces", (name) => {
 						`${space.id}: ${p.owner} near ${n.id}`,
 					).toBeGreaterThanOrEqual(SIZES.archSlotPx);
 		}
+	});
+});
+
+describe("towerStoreysFor", () => {
+	it("draws small folders two storeys, mid three, big four", () => {
+		expect([30, 99, 100, 299, 300, 640].map(towerStoreysFor)).toEqual([
+			2, 2, 3, 3, 4, 4,
+		]);
 	});
 });

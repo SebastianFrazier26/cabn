@@ -7,6 +7,7 @@ import {
 	type Tower,
 	type TowersFile,
 } from "@cabn/world-schema";
+import type { TowerStoreys } from "../assetPaths.js";
 
 /**
  * Towers (docs/superpowers/specs/2026-12-22-cabn-towers.md): which space
@@ -243,4 +244,11 @@ export function insideTotals(
 		}
 	}
 	return totals;
+}
+
+/** Folder size -> storeys: the map badge gives the exact count, the silhouette only small, mid or big. */
+export function towerStoreysFor(fileCount: number): TowerStoreys {
+	if (fileCount < 100) return 2;
+	if (fileCount < 300) return 3;
+	return 4;
 }
