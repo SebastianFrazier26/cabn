@@ -8,7 +8,12 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import * as git from "isomorphic-git";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, WORLD_LOAD_TIMEOUT_MS, walkToward } from "./helpers";
+import {
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	WORLD_LOAD_TIMEOUT_MS,
+} from "./helpers";
 import { workerPort } from "./ports";
 
 // The M10 a11y pass's automated sweep — see docs/testing/2026-09-30-a11y.md
@@ -114,8 +119,7 @@ async function bootWorld(
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1200);
 	// shelf.json puts the sample world due north (see guide.spec.ts).
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(async () => (await state(page)).mode, {
 			timeout: WORLD_LOAD_TIMEOUT_MS,

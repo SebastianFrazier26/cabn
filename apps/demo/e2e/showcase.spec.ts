@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { scaled, walkToward } from "./helpers";
+import { enterCabin, scaled, standWithin } from "./helpers";
 
 // M9 showcase worlds: the notes world's injected config (notes-showcase.json)
 // gives its shelf cabin a description card and its root a hero site portal.
@@ -64,12 +64,16 @@ test("showcase: cabin card on approach, hero site live at spawn", async ({
 	await page.waitForTimeout(1500);
 
 	// The sample world (north) has no showcase info: no card.
-	await walkToward(page, { x: 0, y: -380 }, 40);
-	expect((await state(page))?.nearShelfWorld?.id).toBe("sample-project");
+	// walkToward can stop "near enough" (up to 120px off) on a loaded machine,
+	// outside the card's approach range.
+	await standWithin(page, { x: 0, y: -380 }, 40);
+	await expect
+		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
+		.toBe("sample-project");
 	await expect(page.getByTestId("shelf-world-card")).toHaveCount(0);
 
 	// The notes world (south) does.
-	await walkToward(page, { x: 0, y: 380 }, 40);
+	await standWithin(page, { x: 0, y: 380 }, 40);
 	await expect
 		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
 		.toBe("notes-vault");
@@ -80,10 +84,7 @@ test("showcase: cabin card on approach, hero site live at spawn", async ({
 		page.getByRole("button", { name: "cabn on GitHub ↗" }),
 	).toBeVisible();
 
-	await walkToward(page, { x: 0, y: 480 }, 50);
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
+	await enterCabin(page, { x: 0, y: 480 });
 	await expect
 		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
 			timeout: scaled(15_000),

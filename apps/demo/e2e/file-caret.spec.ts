@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // The file view's inline caret end to end: click places a caret at an exact
 // character, arrows move it, typing edits the store's shared buffer, Enter
@@ -185,13 +185,7 @@ test("file view caret: click, arrows, typing, Enter, save + re-annotate, spellbo
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 
 	await enterFile(page, FILE);
@@ -391,13 +385,7 @@ test("file view: an Esc right after a panel closes still leaves, with no frame i
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 
 	// The spellbook: closing it and pressing Esc before FileScene's next frame.

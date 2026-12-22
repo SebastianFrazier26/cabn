@@ -11,7 +11,7 @@ import { PNG } from "pngjs";
 // "not too wide" sanity check both the old and new geometry would pass.
 import { caretGeometry } from "../../../packages/engine/dist/systems/caretMotion.js";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // Pixel-level regression for the file view's inline caret (2026-09-29: it
 // used to sit on top of the glyph beside a clicked boundary instead of in
@@ -74,22 +74,7 @@ async function enterSampleFile(page: Page) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(
-			async () =>
-				page.evaluate(
-					() =>
-						(
-							window as unknown as {
-								__cabnStore: { getState(): { activeWorldBase: string | null } };
-							}
-						).__cabnStore.getState().activeWorldBase,
-				),
-			{ timeout: scaled(10_000) },
-		)
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 	await enterFile(page, FILE);
 }

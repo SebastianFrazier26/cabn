@@ -3,7 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import {
+	enterCabin,
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	standWithin,
+} from "./helpers";
 
 // The guide NPC end to end: she stands by the first world's bonfire (and
 // not in the second world), a click walks to her and opens the dialogue,
@@ -109,8 +115,7 @@ test("guide NPC: first world only, click to talk, pages, Esc, Enter to reopen", 
 	expect((await state(page))?.guideNpc).toBeNull();
 
 	// shelf.json lists the sample world first; ShelfScene puts it due north.
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(async () => (await state(page))?.guideNpc ?? null, {
 			timeout: scaled(15_000),
@@ -208,18 +213,23 @@ test("guide NPC: first world only, click to talk, pages, Esc, Enter to reopen", 
 			manifest.clusters[0]
 		).pos as { x: number; y: number };
 	});
-	await walkToward(page, { x: root.x + 70, y: root.y }, 30);
+	await standWithin(page, { x: root.x + 70, y: root.y }, 30);
 	await holdKey(page, "Escape");
-	// Leaving the world tears her down (the store keeps the last world's
-	// base until the next world loads, so that's not a usable signal here).
+	// Leaving the world tears her down. The last world's base outlives her
+	// until the shelf starts, and the entry helper would read it as the new
+	// entry, so wait for both.
 	await expect
 		.poll(async () => (await state(page))?.guideNpc ?? null, {
 			timeout: scaled(10_000),
 		})
 		.toBeNull();
+	await expect
+		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
+			timeout: scaled(10_000),
+		})
+		.toBeNull();
 	await page.waitForTimeout(1200);
-	await walkToward(page, { x: 0, y: 480 }, 50);
-	await holdKey(page, "Enter");
+	await enterCabin(page, { x: 0, y: 480 });
 	await expect
 		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
 			timeout: scaled(15_000),

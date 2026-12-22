@@ -1,13 +1,7 @@
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { expect, test } from "./cspGuard";
-import {
-	holdKey,
-	scaled,
-	WORLD_LOAD_TIMEOUT_MS,
-	waitForLoadIdle,
-	walkToward,
-} from "./helpers";
+import { enterSampleCabin, scaled, WORLD_LOAD_TIMEOUT_MS } from "./helpers";
 
 // Regression coverage for the M10 perf fix that shrank the ground-field
 // bake area from a flat viewport-based margin to exactly half the viewport
@@ -19,21 +13,6 @@ import {
 // `camera.getBounds()`, not recomputed independently) are the worst case —
 // if any one of them shows the raw scene background colour instead of baked
 // grass, some reachable camera position has a void in it.
-
-interface CabnStoreSnapshot {
-	mode: string;
-	playerPos: { x: number; y: number };
-	activeWorldBase: string | null;
-}
-
-function state(page: Page): Promise<CabnStoreSnapshot | undefined> {
-	return page.evaluate(() => {
-		const store = (
-			window as unknown as { __cabnStore?: { getState(): CabnStoreSnapshot } }
-		).__cabnStore;
-		return store?.getState();
-	});
-}
 
 // game.ts's Phaser.Game `backgroundColor` — the one colour that can only
 // ever mean "nothing was drawn here", never a real ground/decal pixel.
@@ -181,16 +160,9 @@ async function runCheckAtViewport(
 
 	await assertNoVoidAtAnyCorner(page, "shelf");
 
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
-			timeout: WORLD_LOAD_TIMEOUT_MS,
-		})
-		.not.toBeNull();
-	// The entry curtain is the raw background colour (WorldScene's
-	// ENTRY_CURTAIN), which is exactly what the void check looks for.
-	await waitForLoadIdle(page);
+	// Past the entry curtain too: it is the raw background colour
+	// (WorldScene's ENTRY_CURTAIN), exactly what the void check looks for.
+	await enterSampleCabin(page);
 	await page.waitForTimeout(500);
 	await setDay(page);
 

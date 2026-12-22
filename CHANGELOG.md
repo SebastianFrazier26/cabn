@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-22 — e2e: the rest of the specs on the shared cabin-entry helpers
+
+- **17 more specs enter the shelf's cabins through `e2e/helpers.ts` instead of a hand-copied
+  `walkToward` + Enter**, so they get the same fixes the signs/map/towers flakes needed:
+  `standWithin` before Enter, the `until` stop when a click-walk handover goes into the cabin by
+  itself, and the full `WORLD_LOAD_TIMEOUT_MS` world wait (several waited 10s). `a11y`,
+  `caret-geometry`, `embeds`, `encounter-popup`, `file-caret`, `file-view-bugs`, `git`,
+  `ground-stream` (its own key-burst loop, and its unscaled 60s budget, now
+  `scaled(60_000) + WORLD_LOAD_TIMEOUT_MS`), `guide`, `loading-screen`, `markdown-preview`,
+  `media`, `monster-reentry`, `pets`, `portal-types`, `showcase`, `world-bounds`.
+- New `enterCabin(page, cabin, { awaitWorld })` is `enterSampleCabin` for any cabin (the notes
+  vault, due south, for `guide` and `showcase`); `awaitWorld: false` returns once the entry
+  starts, for `loading-screen`, which watches the load itself. `SAMPLE_CABIN` is exported.
+- The Esc-at-the-landing walks in `guide` and `loading-screen` use `standWithin` too. Specs that
+  enter a second time (`guide`, `portal-types`) first wait for the shelf to clear the last
+  world's base, which the helper would otherwise read as the new entry having started.
+- `git.spec`'s walk to the rift uses `standWithin` (Enter acts within 60px) and stops once a
+  click-walk onto the rift has opened the picker by itself; the bare `walkToward` + Enter
+  failed 1 in 3 under two workers.
+- `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`;
+  a "near enough" stop left the player outside the sample cabin's approach range once in 3.
+- `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
+  on screen, read off the active scene's camera, instead of assuming the player is at the canvas
+  centre. The camera stops at the shelf's edge, so at 1920x1200 the player is well off centre:
+  `world-bounds` clicked the wrong spots and wandered the shelf for 60s (twice in 3 runs).
+- Test-only; no package bump, so no changeset. Arch, door and rift walks (`art-polish`,
+  `monsters`, `monster-redraw`, `embed-monsters`) still use a bare `walkToward`.
+
 ## 2026-12-22 — e2e flakes: signs, map, towers; per-worker serve ports
 
 - **`signs`, `map` and `towers` e2e no longer flake under two workers.** Root causes, all
