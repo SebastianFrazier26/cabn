@@ -31,11 +31,11 @@
   `until` as before.
 - `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
   on screen, read off the active scene's camera, instead of assuming the player is at the canvas
-  centre, and nudges with arrow keys when the player is off the canvas altogether. At 1920x1200
-  under load the shelf camera was seen parked at y 51..1208 for a whole test while the player
-  stood by the north cabin (y -480), so every centre-based click sent them south and
-  `world-bounds` wandered the shelf for 60s (2 of 3 runs). The parked camera itself is not
-  explained yet and may be an engine bug; nothing here changes the engine.
+  centre (the camera stops at the scene's edge).
+- `world-bounds` restarts the shelf camera's follow after its corner sweep. The sweep stops the
+  follow and leaves the camera at the bottom-right corner, so at 1920x1200 the sample cabin was
+  off the canvas for the walk that followed and every click-walk fallback went the wrong way
+  (2 of 3 runs, then 1 of 3 after the camera-based clicks). Not an engine bug.
 - Test-only; no package bump, so no changeset. Arch, door and rift walks (`art-polish`,
   `monsters`, `monster-redraw`, `embed-monsters`) still use a bare `walkToward`.
 

@@ -308,28 +308,13 @@ export async function clickWalkToward(
 			await page.waitForTimeout(500);
 			continue;
 		}
-		// The player is not always at the canvas centre: at 1920x1200 the
-		// shelf camera has been seen parked at y 51..1208 for a whole test
-		// while the player stood at the north cabin (y -480), off the canvas.
-		// A click can't reach them there, so nudge with keys instead.
+		// The player is not always at the canvas centre: the camera stops at
+		// the scene's edge, and a spec may have parked it (world-bounds).
 		const at = (await playerOnScreen(page, box)) ?? {
 			x: box.x + box.width / 2,
 			y: box.y + box.height / 2,
 			scale: 1,
 		};
-		const offCanvas =
-			at.x < box.x ||
-			at.x > box.x + box.width ||
-			at.y < box.y ||
-			at.y > box.y + box.height;
-		if (offCanvas) {
-			const keys: string[] = [];
-			if (Math.abs(dx) > 4) keys.push(dx > 0 ? "ArrowRight" : "ArrowLeft");
-			if (Math.abs(dy) > 4) keys.push(dy > 0 ? "ArrowDown" : "ArrowUp");
-			await holdKeys(page, keys, 60);
-			await page.waitForTimeout(500);
-			continue;
-		}
 		const k = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
 		const clamp = (v: number, lo: number, size: number) =>
 			Math.min(lo + size - 40, Math.max(lo + 40, v));

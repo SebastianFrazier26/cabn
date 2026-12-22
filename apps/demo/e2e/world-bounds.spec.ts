@@ -159,6 +159,34 @@ async function runCheckAtViewport(
 	await setDay(page);
 
 	await assertNoVoidAtAnyCorner(page, "shelf");
+	// The corner sweep stopped the follow and left the camera at the bottom
+	// right: at 1920x1200 that puts the sample cabin off the canvas, and the
+	// walk there (its click-walk fallback especially) needs to see it.
+	await page.evaluate(() => {
+		const game = (
+			window as unknown as {
+				__cabnGame: {
+					scene: {
+						getScene(k: string): {
+							player: { body: unknown };
+							cameras: {
+								main: {
+									startFollow(
+										target: unknown,
+										roundPixels: boolean,
+										lerpX: number,
+										lerpY: number,
+									): void;
+								};
+							};
+						};
+					};
+				};
+			}
+		).__cabnGame;
+		const shelf = game.scene.getScene("shelf");
+		shelf.cameras.main.startFollow(shelf.player.body, true, 0.1, 0.1);
+	});
 
 	// Past the entry curtain too: it is the raw background colour
 	// (WorldScene's ENTRY_CURTAIN), exactly what the void check looks for.
