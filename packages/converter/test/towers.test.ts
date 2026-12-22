@@ -8,7 +8,8 @@ import {
 	type TowersFile,
 	type WorldManifest,
 } from "@cabn/world-schema";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { CabnConfigError } from "../src/cabnConfig.js";
 import { buildClusters } from "../src/cluster.js";
 import { type ConvertOptions, convert } from "../src/convert.js";
 import type { FileSource } from "../src/sources/types.js";
@@ -222,6 +223,10 @@ describe("the tower rule", () => {
 		expect(planned({ minFiles: 10 })).toEqual(["a", "b"]);
 		// A path anywhere along a merged chain names the node.
 		expect(planned({ always: ["c/only"] })).toEqual(["a", "c"]);
+		// always and never naming one merged chain by different paths.
+		expect(() => planned({ always: ["c"], never: ["c/only"] })).toThrow(
+			CabnConfigError,
+		);
 		const warnings: string[] = [];
 		planned({ always: ["nope"], onWarning: (m) => warnings.push(m) });
 		expect(warnings).toEqual([
@@ -242,6 +247,28 @@ describe("space layouts", () => {
 			expect(root?.clusters).toEqual(
 				built.clusters.map((c) => ({ id: c.id, pos: c.pos })),
 			);
+		}
+	});
+
+	test("a node the layout never placed is an error, not the origin", async () => {
+		const { built, towers } = world([
+			"a.md",
+			...many("lib", 20),
+			...many("lib/x", 20),
+		]);
+		vi.resetModules();
+		vi.doMock("../src/layout.js", async (original) => ({
+			...(await original<typeof import("../src/layout.js")>()),
+			computeLayout: () => new Map(),
+		}));
+		try {
+			const fresh = await import("../src/towers.js");
+			expect(() => fresh.spaceLayouts(towers, built.groups)).toThrow(
+				/was not laid out/,
+			);
+		} finally {
+			vi.doUnmock("../src/layout.js");
+			vi.resetModules();
 		}
 	});
 

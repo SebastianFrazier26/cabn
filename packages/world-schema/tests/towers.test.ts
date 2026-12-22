@@ -106,6 +106,60 @@ describe("towers.json", () => {
 				if (f.towers[0]) f.towers[0].host = "@tower/lib";
 			},
 		],
+		[
+			"a parent cycle cut off from the root",
+			(f: ReturnType<typeof sample>) => {
+				const lib = f.spaces[1];
+				if (!lib) return;
+				lib.parent = "@tower/b";
+				lib.nodes.push({ id: "@tower/b", kind: "tower", pos: { x: 9, y: 9 } });
+				f.spaces.push({
+					...lib,
+					id: "@tower/b",
+					path: "b",
+					label: "b",
+					parent: "@tower/lib",
+					hub: null,
+					clusters: [],
+					nodes: [
+						{ id: "@landing/@tower/b", kind: "landing", pos: { x: 0, y: 0 } },
+						{ id: "@tower/lib", kind: "tower", pos: { x: 9, y: 9 } },
+					],
+					paths: [],
+				});
+				if (f.spaces[0]) f.spaces[0].nodes = [];
+				if (f.spaces[0]) f.spaces[0].paths = [];
+				const t = f.towers[0];
+				if (t) t.host = "@tower/b";
+				f.towers.push({
+					id: "@tower/b",
+					path: "b",
+					label: "b",
+					host: "@tower/lib",
+					fileCount: 1,
+				});
+			},
+		],
+		[
+			"an orphan plot",
+			(f: ReturnType<typeof sample>) => {
+				f.spaces[0]?.nodes.push({
+					id: "@tower/ghost",
+					kind: "tower",
+					pos: { x: 9, y: 9 },
+				});
+			},
+		],
+		[
+			"a second plot outside the tower's host",
+			(f: ReturnType<typeof sample>) => {
+				f.spaces[1]?.nodes.push({
+					id: "@tower/lib",
+					kind: "tower",
+					pos: { x: 9, y: 9 },
+				});
+			},
+		],
 	])("rejects %s", (_name, mutate) => {
 		const f = sample();
 		mutate(f);

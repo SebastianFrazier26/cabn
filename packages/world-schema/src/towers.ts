@@ -144,6 +144,21 @@ export const TowersFileSchema = z
 		for (const space of file.spaces) {
 			if (space.id !== ROOT_SPACE_ID && !towerIds.has(space.id))
 				issue(`space "${space.id}" has no tower`);
+			for (const n of space.nodes) {
+				if (n.kind !== "tower") continue;
+				if (!towerIds.has(n.id)) issue(`plot "${n.id}" names no tower`);
+				else if (file.towers.find((t) => t.id === n.id)?.host !== space.id)
+					issue(`plot "${n.id}" stands in "${space.id}", not its tower's host`);
+			}
+			const seen = new Set<string>();
+			let at: Space | undefined = space;
+			while (at && at.id !== ROOT_SPACE_ID) {
+				if (seen.has(at.id)) break;
+				seen.add(at.id);
+				at = at.parent === null ? undefined : spaces.get(at.parent);
+			}
+			if (at?.id !== ROOT_SPACE_ID)
+				issue(`space "${space.id}" does not lead back to "${ROOT_SPACE_ID}"`);
 		}
 	});
 export type TowersFile = z.infer<typeof TowersFileSchema>;

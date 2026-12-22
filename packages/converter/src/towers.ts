@@ -10,6 +10,7 @@ import {
 	towerId,
 	type WorldPath,
 } from "@cabn/world-schema";
+import { CabnConfigError } from "./cabnConfig.js";
 import type { ShardGroup } from "./cluster.js";
 import { computeLayout, type LayoutTreeNode } from "./layout.js";
 import type { DirNode } from "./tree.js";
@@ -60,6 +61,16 @@ function subtreeSizes(root: DirNode): Map<DirNode, number> {
 }
 
 /**
+ * How the owner's "every folder with subfolders and at least 30 files" is
+ * read; their confirmation is pending (2026-12-22). true: "has a subfolder"
+ * is asked of a merged chain's tail, and a chain hanging off the root is the
+ * root. false: the literal reading, asked of the folder itself, with only
+ * the root exempt (a pass-through `docs` over one leaf `docs/specs` of 60
+ * files then becomes a tower holding a single clearing).
+ */
+export const TOWER_RULE_ON_MERGED_CHAIN = true;
+
+/**
  * The owner's rule (2026-12-22, spec Q3/Q8): after merging single-child
  * chains, a folder is a tower when its chain's tail has a subfolder and its
  * subtree holds at least `minFiles` files. The root (and a chain hanging
@@ -83,12 +94,22 @@ export function planTowers(
 		const tail = chain[chain.length - 1] ?? node;
 		const chainPaths = chain.map((n) => n.path);
 		for (const p of chainPaths) matched.add(p);
-		const forced = chainPaths.some((p) => always.has(p));
-		const blocked = chainPaths.some((p) => never.has(p));
+		const forced = chainPaths.find((p) => always.has(p));
+		const blocked = chainPaths.find((p) => never.has(p));
+		// Two paths along one merged chain name the same node, so this is the
+		// same clash as one path in both lists (a config error there too).
+		if (forced !== undefined && blocked !== undefined)
+			throw new CabnConfigError(
+				`towers.always "${forced}" and towers.never "${blocked}" name the same folder`,
+			);
 		const fileCount = sizes.get(node) ?? 0;
+		const asked = TOWER_RULE_ON_MERGED_CHAIN ? tail : node;
 		const qualifies =
-			forced ||
-			(auto && !blocked && tail.children.length > 0 && fileCount >= minFiles);
+			forced !== undefined ||
+			(auto &&
+				blocked === undefined &&
+				asked.children.length > 0 &&
+				fileCount >= minFiles);
 		let inner = host;
 		if (qualifies) {
 			const id = towerId(node.path);
@@ -105,7 +126,7 @@ export function planTowers(
 		for (const child of tail.children) visit(child, inner);
 	};
 
-	const rootChain = chainOf(root);
+	const rootChain = TOWER_RULE_ON_MERGED_CHAIN ? chainOf(root) : [root];
 	const rootTail = rootChain[rootChain.length - 1] ?? root;
 	for (const n of rootChain) {
 		if (n.path !== "" && always.has(n.path))
@@ -286,7 +307,12 @@ export function spaceLayouts(
 		layout: SpaceLayout,
 	): Space => {
 		const pos = computeLayout(layout.root, layout.edges);
-		const at = (nodeId: string) => pos.get(nodeId) ?? { x: 0, y: 0 };
+		const at = (nodeId: string) => {
+			const p = pos.get(nodeId);
+			if (!p)
+				throw new Error(`layoutSpaces: "${nodeId}" was not laid out in ${id}`);
+			return p;
+		};
 		return {
 			id,
 			path,

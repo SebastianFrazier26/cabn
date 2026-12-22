@@ -71,10 +71,15 @@ cabn.json `sites` not counted):
    chain (a source whose root holds a single folder and nothing else).
 4. cabn.json `towers.always` forces a folder (any path along a merged chain names the node) to
    be a tower whatever its size; `towers.never` stops one; `towers.auto: false` leaves only the
-   `always` list. A path in both lists is a config error. A path naming no folder is a warning,
+   `always` list. A folder named in both lists is a config error, including by two different
+   paths along one merged chain (`always: ["docs"]`, `never: ["docs/specs"]`). A path naming no folder is a warning,
    not an error (a branch's universe may not have it).
 5. Towers nest: the rule runs again inside each tower. Order is deterministic (sorted walk,
    pre-order).
+
+Pending the owner's confirmation of this reading, it is one switch, `TOWER_RULE_ON_MERGED_CHAIN` in
+`converter/src/towers.ts`: `false` asks "has a subfolder" of the folder itself and exempts only
+the root (the literal reading).
 
 Note on rule 1: without it, a pass-through folder with one leaf subfolder of 30+ files would be
 a tower holding a single clearing. Merging first means "has subfolders" is asked of the folder

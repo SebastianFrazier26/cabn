@@ -14,7 +14,8 @@
   6, loosy-goose 4. No engine reads `towers.json` yet, so worlds look the same until the engine
   part ships.
 - **cabn.json `towers`**: `auto` (default true), `always` and `never` folder lists, `minFiles`
-  (default 30). A folder in both lists is a config error; one naming no folder is a warning.
+  (default 30). A folder in both lists is a config error, also when the two lists name it by
+  different paths along one merged chain; one naming no folder is a warning.
   `ConvertOptions.towers: "off"` writes no `towers.json`.
 
 ## 2026-12-21 — A quieter map in the game's own look, arches grouped by type
