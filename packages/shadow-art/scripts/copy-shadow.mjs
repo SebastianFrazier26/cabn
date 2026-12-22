@@ -26,6 +26,7 @@ export const SHADOW = [
 	"portal_arch_nether_strip_soft.png",
 	"portal_arch_rune_overlay_soft.png",
 	"prop_nether_brazier_strip_soft.png",
+	...[2, 3, 4].map((n) => `tower_${n}_body_nether_soft.png`),
 	"scenery_basalt_pillar_soft.png",
 	"scenery_magma_rock_soft.png",
 	"scenery_lava_pond_soft.png",

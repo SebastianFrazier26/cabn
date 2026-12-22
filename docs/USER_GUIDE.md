@@ -47,6 +47,18 @@ The spellbook's own shortcuts are in [Editing: the spellbook](#editing-the-spell
 
 When a text box has focus (the orb's search box, the spellbook or the file page's caret), every key goes to it and none to the game.
 
+### Towers
+
+A big folder (one with subfolders and at least 30 files, by default) stands as a **tower** at the end of the road that led to it, instead of spreading all its clearings across the world. Towers keep a large project's world small enough to find your way around.
+
+1. **Go in**: press `Enter` at a tower's door, or click it. Inside is a castle hall: the folder's own clearing in the middle around a stairwell, its subfolders as clearings, and the towers inside it as more towers. Towers nest.
+2. **Come back out**: press `Enter` at the stairwell in the middle, click it, or press `Esc` near it. You come out in front of the tower's door.
+3. **The map** shows the floor you're on. A tower marker carries how many files are inside it, its undefeated monsters and the timeline's ring when a commit changed something inside; select it to climb in. Inside a tower a breadcrumb (`cabn ▸ packages ▸ engine`) heads the map, and the folder list under it reaches every tower and clearing in the world.
+4. **The spyglass** at a tower's door lists what's inside it; **the orb** says which tower a file is in, and selecting a file in another tower takes you there.
+5. Your place is saved per floor: a reload brings you back into the tower you were in.
+
+A world author can change which folders become towers with `cabn.json`'s `towers` block (below).
+
 ### The loading screen
 
 Most switches are over before you notice. When one takes longer than half a second, a loading panel appears on the black between scenes: a swirl, a line saying what's happening ("Walking to *world name*…", "Opening the rift to *branch*…"), a stepped progress bar when cabn knows how far along it is (while the art downloads at startup), and one of Wren's tips, changing every few seconds. Once it's up it stays for at least a quarter of a second, so a load that finishes just then doesn't flash it. Until it appears, clicks don't reach the scene you're leaving.
@@ -209,6 +221,7 @@ A normal world leaves out hidden files, meaning anything whose name, or any fold
 3. Only hidden files show. The orb, spyglass, map and monster counter list only the realm's files and monsters, and your pet sees nothing here. Folders with nothing hidden in them shrink to a small patch of ground around their fountain, so you can still walk through them.
 4. Hidden files open and save like any other file, except that a save goes straight to the file on disk. If the file changed on disk meanwhile, the game says so and offers to reload it.
 5. Pick **Sudo** again to leave. Everything normal rises back as it was. The realm is always off after a reload.
+6. **Towers in the realm.** Every tower turns into its evil self: blackstone, ember-lit windows, a dark red roof and a red glare at its foot. A hidden folder inside a tower's folder appears inside that tower. Inside, the castle hall keeps its walls and windows; only its floor takes the realm's red.
 
 Visitors to a hosted world, and anyone on a page started without `--owner`, never get the toolkit, the realm or any hidden file.
 
@@ -260,6 +273,7 @@ A `cabn.json` at the root of a project changes how its world is built. Every fie
 - **`guide`**: `false` hides Wren. Leave it out for the default: she appears in the **first world of a shelf**, meaning the first entry in `shelf.json`'s `worlds` list (the order `cabn shelf` was given the worlds in), and in any world opened on its own without a shelf, such as `cabn serve`. She never appears in the other worlds on a shelf.
 - **`embedCheck`**: `false` skips the build-time check for sites that refuse framing. `cabn build --offline` and `cabn serve --offline` also skip it; uploaded worlds are always converted offline.
 - **`history`** limits the git history a repository's world carries: `maxCommitsPerBranch` (default 200), `maxBranches` (20), `maxTags` (50), `maxReleases` (10), `maxPackBytes` (20 MB; the commits per branch halve until it fits) and `maxBlobBytes` (2 MB per file version), each within fixed bounds; `"releases": false` skips GitHub releases and `"enabled": false` turns history off. `cabn build --no-history` does the same from the command line.
+- **`towers`** decides which folders become towers: `minFiles` (default 30) is how many files a folder with subfolders needs in its subtree, `always` and `never` list folders to force or refuse, and `"auto": false` leaves only `always`.
 - **`annotate`** adjusts code-smell thresholds. External ESLint JSON or SARIF results can be attached with repeatable `cabn build --findings <file>` flags.
 
 The README's [`cabn.json` reference](../README.md#cabnjson-reference) lists every key with its bounds, and [`packages/world-schema/README.md`](../packages/world-schema/README.md) has the full format.
@@ -288,6 +302,7 @@ Everything Wren says, word for word. On macOS she names `Cmd` and `Option` where
 - The shelf holds one cabin per world. Inside a world, stone fountains mark folders and portal arches are files.
 - Walk up to an arch to peek at its file, then press Enter to step inside. Esc, or the arch at the top of a file, takes you back out.
 - This bonfire is the way home: press Enter beside it, or Esc nearby, to return to the shelf.
+- Big folders stand as towers. Press Enter at a tower's door to climb in; Enter or Esc at the stairs in the middle takes you back out.
 - The map in the top-right shows folders, paths, files, you and undefeated monsters. Bright clearings are places you've visited. Press M for a larger map, select a file to walk there, and press Esc to close. Map keys stay out of text boxes.
 - A world built from a git repository has a swirling rift near this bonfire. Its branches are alternate universes: step through to visit one, or read its tags and releases.
 - Press H at an arch (Alt/Option+H inside a file) for the pensieve, that file's history. The big map's timeline shows which files each commit changed.

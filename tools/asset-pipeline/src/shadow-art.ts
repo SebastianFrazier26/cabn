@@ -38,12 +38,14 @@ import {
 	netherScenery,
 	netherSkyline,
 } from "./shadow/props.js";
+import { netherTowerPalette } from "./shadow/tower.js";
 import {
 	DEFAULT_SOFTEN_OPTIONS,
 	MONSTER_SOFTEN_OVERRIDES,
 	type SoftenOptions,
 	soften,
 } from "./soften.js";
+import { buildTower, TOWER_STOREY_COUNTS } from "./world-art/tower.js";
 import { WORLD_FOUNTAIN_FRAME_COUNT } from "./world-art/world-fountain.js";
 
 /**
@@ -313,6 +315,25 @@ async function genBrazier(pal: NetherPalette, runtime: Runtime): Promise<void> {
 		8,
 	);
 	runtime.push(["prop_nether_brazier_strip_soft.png", soft]);
+}
+
+/** The upside-down tower's bodies, one per storey count (shadow/tower.ts). */
+async function genTowers(pal: NetherPalette, runtime: Runtime): Promise<void> {
+	for (const storeys of TOWER_STOREY_COUNTS) {
+		const name = `tower_${storeys}_body_nether`;
+		const pair = renderGrid(
+			buildTower(netherTowerPalette(pal), storeys).body,
+			name,
+			pal,
+			{
+				...worldSoften(2, 20262700 + storeys),
+				bloomThreshold: 200,
+				bloomStrength: 0.3,
+			},
+		);
+		await writePair(name, pair, 8);
+		runtime.push([`${name}_soft.png`, pair.soft]);
+	}
 }
 
 async function genIcon(pal: NetherPalette, runtime: Runtime): Promise<void> {
@@ -699,6 +720,7 @@ async function main() {
 	await genPath(pal, runtime);
 	await genArch(pal, runtime);
 	await genBrazier(pal, runtime);
+	await genTowers(pal, runtime);
 	await genScenery(pal, runtime);
 	await genVariants(pal, runtime);
 	await genIcons(pal, runtime);

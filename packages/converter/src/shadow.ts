@@ -328,7 +328,12 @@ export async function convertShadow(
 	);
 	const positions = placeShadowClusters(baseManifest, nodes);
 	const spaces = opts.towers
-		? placeShadowInSpaces(baseManifest, opts.towers, nodes)
+		? placeShadowInSpaces(
+				baseManifest,
+				opts.towers,
+				nodes,
+				(id) => groups.find((g) => g.id === id)?.path,
+			)
 		: undefined;
 
 	const clusters: Cluster[] = groups.map((g) => ({

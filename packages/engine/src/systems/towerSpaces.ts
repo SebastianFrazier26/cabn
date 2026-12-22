@@ -508,16 +508,34 @@ export function layerForSpace(
 	});
 	const kept = new Set(clusters.map((c) => c.id));
 	const known = new Set([...view.clusters.map((c) => c.id), ...kept]);
-	const paths = layer.paths.filter(
-		(p) =>
-			known.has(p.from) &&
-			known.has(p.to) &&
-			(kept.has(p.from) || kept.has(p.to)),
-	);
+	// A hidden folder under a tower with no files of its own hangs off the
+	// tower's centre here, not its flat-world parent outside the tower.
+	const reparent = new Map<string, string>();
+	for (const s of layer.spaces)
+		if (s.space === spaceId && s.parent !== undefined)
+			reparent.set(s.id, s.parent);
+	const renamed = new Map<string, string>();
+	const paths = layer.paths
+		.map((p) => {
+			const parent = reparent.get(p.to);
+			if (parent === undefined || kept.has(p.from)) return p;
+			renamed.set(`${p.from}::${p.to}`, `${parent}::${p.to}`);
+			return { ...p, from: parent };
+		})
+		.filter(
+			(p) =>
+				known.has(p.from) &&
+				known.has(p.to) &&
+				(kept.has(p.from) || kept.has(p.to)),
+		);
 	const pathIds = new Set(paths.map((p) => `${p.from}::${p.to}`));
 	const portals = layer.portals.filter((p) => kept.has(p.clusterId));
 	const portalIds = new Set(portals.map((p) => p.id));
 	const allPortals = new Set([...view.portals.map((p) => p.id), ...portalIds]);
+	const moved = <M extends { pathId?: string }>(m: M): M => {
+		const to = m.pathId !== undefined ? renamed.get(m.pathId) : undefined;
+		return to !== undefined ? { ...m, pathId: to } : m;
+	};
 	const onLayer = (m: { portalId?: string; pathId?: string }) =>
 		(m.portalId !== undefined && portalIds.has(m.portalId)) ||
 		(m.pathId !== undefined && pathIds.has(m.pathId));
@@ -526,8 +544,8 @@ export function layerForSpace(
 		clusters,
 		paths,
 		portals,
-		monsters: layer.monsters.filter(onLayer),
-		extendedMonsters: layer.extendedMonsters.filter(onLayer),
+		monsters: layer.monsters.map(moved).filter(onLayer),
+		extendedMonsters: layer.extendedMonsters.map(moved).filter(onLayer),
 		signs: layer.signs.filter((s) =>
 			s.anchor.kind === "portal"
 				? allPortals.has(s.anchor.id)

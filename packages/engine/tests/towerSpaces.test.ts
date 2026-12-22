@@ -543,6 +543,47 @@ describe("layerForSpace", () => {
 		expect(worldLayerIssues(view.manifest, layer).length).toBeGreaterThan(0);
 	});
 
+	it("hangs a hidden folder off a file-less tower's landing inside it, road and road monster included", () => {
+		const view = spaceManifest(world, cabn.index, "@tower/packages");
+		if (!view) throw new Error("no view");
+		// packages has no files: in the flat world its hidden folder hangs off the root.
+		const hidden = cluster("hidden-packages", "packages/.config");
+		const withRoad = {
+			...layer,
+			clusters: [...layer.clusters, hidden],
+			paths: [
+				...layer.paths,
+				{ from: "root", to: "hidden-packages", kind: "vine" as const },
+			],
+			portals: [
+				...layer.portals,
+				portal("packages/.config/x.md", "hidden-packages"),
+			],
+			monsters: [
+				...layer.monsters,
+				monster("on-packages-road", { pathId: "root::hidden-packages" }),
+			],
+			spaces: [
+				...(layer.spaces ?? []),
+				{
+					id: "hidden-packages",
+					space: "@tower/packages",
+					pos: { x: 500, y: 500 },
+					parent: "@landing/@tower/packages",
+				},
+			],
+		} as WorldLayerManifest;
+		const here = layerForSpace(withRoad, view.manifest, "@tower/packages");
+		expect(here?.clusters.map((c) => c.id)).toEqual(["hidden-packages"]);
+		expect(here?.paths).toEqual([
+			{ from: "@landing/@tower/packages", to: "hidden-packages", kind: "vine" },
+		]);
+		expect(here?.monsters.map((m) => m.pathId)).toEqual([
+			"@landing/@tower/packages::hidden-packages",
+		]);
+		expect(here && worldLayerIssues(view.manifest, here)).toEqual([]);
+	});
+
 	it("is null for a layer computed for the flat layout", () => {
 		const view = spaceManifest(world, cabn.index, ROOT_SPACE_ID);
 		if (!view) throw new Error("no view");

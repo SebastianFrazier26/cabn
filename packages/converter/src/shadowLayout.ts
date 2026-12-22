@@ -242,38 +242,73 @@ export interface ShadowSpacePlacement {
 	id: string;
 	space: string;
 	pos: LayoutPosition;
+	/** What it hangs off in that space when that differs from its flat-world parent: the tower's centre (hub or landing) for a hidden folder under a file-less tower. */
+	parent?: string;
 }
 
 /**
- * The same placement, once per tower space of a towered base world: each
- * shadow cluster goes into the space of the base clearing it hangs off
- * (hidden folders never become towers), fitted around that space's own
- * layout from towers.json, plots and landing included. `nodes` must list a
- * parent before its children, as placeShadowClusters needs.
+ * The same placement, once per tower space of a towered base world. A
+ * hidden folder goes into the innermost tower whose folder holds it (owner
+ * ruling 2026-12-22): its flat-world parent is its nearest visible
+ * clearing, which for a tower with no files of its own is outside the
+ * tower, so there it hangs off the tower's centre (hub or landing) instead.
+ * Nested hidden clearings follow their parent. Each space's placement fits
+ * around that space's own layout from towers.json, plots and landing
+ * included. `nodes` must list a parent before its children, as
+ * placeShadowClusters needs; `pathOf` gives a node's folder.
  */
 export function placeShadowInSpaces(
 	base: { clusters: readonly { id: string; portalIds: readonly string[] }[] },
 	towers: TowersFile,
 	nodes: readonly ShadowPlacementNode[],
+	pathOf: (id: string) => string | undefined = () => undefined,
 ): ShadowSpacePlacement[] {
 	const portalsOf = new Map(base.clusters.map((c) => [c.id, c.portalIds]));
 	const spaceOf = new Map<string, string>();
 	for (const space of towers.spaces)
 		for (const c of space.clusters) spaceOf.set(c.id, space.id);
+	const baseIds = new Set(spaceOf.keys());
+	const centreOf = new Map(
+		towers.spaces.map((space) => [
+			space.id,
+			space.hub ?? space.nodes.find((n) => n.kind === "landing")?.id,
+		]),
+	);
+	// Innermost first: the tower with the longest path that holds the folder.
+	const byDepth = [...towers.towers].sort(
+		(a, b) => b.path.length - a.path.length,
+	);
+	const towerHolding = (folder: string) =>
+		byDepth.find((t) => folder === t.path || folder.startsWith(`${t.path}/`))
+			?.id;
+	const parentIn = new Map<string, string>();
 	for (const n of nodes) {
 		const parentSpace = spaceOf.get(n.parentId);
 		if (parentSpace === undefined)
 			throw new Error(`shadow layout: "${n.parentId}" is in no tower space`);
-		spaceOf.set(n.id, parentSpace);
+		let space = parentSpace;
+		const folder = baseIds.has(n.parentId) ? pathOf(n.id) : undefined;
+		const holder = folder !== undefined ? towerHolding(folder) : undefined;
+		const centre = holder !== undefined ? centreOf.get(holder) : undefined;
+		if (
+			holder !== undefined &&
+			holder !== parentSpace &&
+			centre !== undefined
+		) {
+			space = holder;
+			parentIn.set(n.id, centre);
+		}
+		spaceOf.set(n.id, space);
 	}
 	const out: ShadowSpacePlacement[] = [];
 	for (const space of towers.spaces) {
-		const here = nodes.filter((n) => spaceOf.get(n.id) === space.id);
+		const here = nodes
+			.filter((n) => spaceOf.get(n.id) === space.id)
+			.map((n) => ({ ...n, parentId: parentIn.get(n.id) ?? n.parentId }));
 		if (here.length === 0) continue;
 		// The space's centre first: placeShadowClusters aims new clearings
 		// away from base.clusters[0].
-		const centre =
-			space.hub ?? space.nodes.find((n) => n.kind === "landing")?.id;
+		const centre = centreOf.get(space.id);
 		const all = [
 			...space.clusters.map((c) => ({
 				id: c.id,
@@ -289,7 +324,14 @@ export function placeShadowInSpaces(
 		);
 		for (const n of here) {
 			const pos = positions.get(n.id);
-			if (pos) out.push({ id: n.id, space: space.id, pos });
+			const parent = parentIn.get(n.id);
+			if (pos)
+				out.push({
+					id: n.id,
+					space: space.id,
+					pos,
+					...(parent !== undefined ? { parent } : {}),
+				});
 		}
 	}
 	return out;

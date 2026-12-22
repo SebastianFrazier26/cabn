@@ -1,5 +1,48 @@
 # Changelog
 
+## 2026-12-22 — Release prepared: folders as towers (not yet published)
+
+- **Versions bumped by `pnpm changeset version`**, waiting for the Release workflow:
+  `@cabn/world-schema` 0.3.0, `@cabn/converter` 0.4.0, `@cabn/engine` 0.4.0, `@cabn/cli` 0.3.0 and
+  `@cabn/shadow-art` 0.3.0 (one fixed group). `@cabn/blog` is unchanged at 0.1.0. They carry
+  folders as towers (parts 1-7 above, and the upside-down towers), plus everything since 0.3.1
+  that had a changeset: the map's one marker per clearing and arch groups, merged map markers
+  and group signposts, markdown previews with pictures, syntax colours and more languages in the
+  file view, phone-sized sprites as WebP, the art downscale, embeds failing closed, the secret
+  allow marker, and the clearing-rim and prop-overlap fixes. Each package's own `CHANGELOG.md`
+  lists them.
+- Fixed before release: the map's "You are in ..." line was a second `role="status"` on every
+  world page, beside the loading card's; it is now a plain polite live region.
+
+## 2026-12-22 — Folders as towers, part 7: on for every world, and written down
+
+- **Towers are on wherever worlds are built**: `cabn build`, `cabn serve`, the backend and
+  universes converted in the browser all write `towers.json` by default (it has been the
+  converter's default since part 1); `ConvertOptions.towers: "off"` and cabn.json's
+  `"towers": { "auto": false }` are the ways out. The demo's own two worlds are too small for any.
+- **Docs**: a "Towers" section in `docs/USER_GUIDE.md` (going in and out, the map, spyglass and
+  orb, saves), towers in the shadow realm, the `towers` block in the `cabn.json` reference
+  (README) and the user guide's author section, and one of Wren's tips ("Big folders stand as
+  towers..."), which the loading screen rotates too.
+
+## 2026-12-22 — Towers in the upside-down world
+
+- **A world layer inside a tower recolours the floor and leaves the hall standing** (owner ruling
+  2026-12-22). The castle floor stays the castle floor, tinted with the colour the layer already
+  gives the world (its ground tint, else its skyline tint, else its transition colour); the
+  layer's own art (arches, paths, monsters, light) is still the layer's; the walls, windows and
+  the sky behind them don't change (`interiorSkin` in `systems/towerSkin.ts`).
+- **A hidden folder under a tower with no files of its own goes inside that tower** (owner ruling
+  2026-12-22), hung off its landing; before, its nearest visible clearing was outside the tower,
+  so it stood outside too. The layer's per-space positions carry the clearing it hangs off there
+  (`spaces[].parent`).
+- **In the upside-down world every tower is its evil self**: blackstone walls, ember-lit door
+  and windows, a dark red roof and flag, and a reddish glare at its foot (new shadow art
+  `tower_{2,3,4}_body_nether`, `WorldSkin.tower.roofTint` and `.glow`).
+- Fixed: edge scenery threw ("grown-bounds chunk requested but the context has no layer world")
+  for a chunk past the bounds of a layer that adds no ground, which a layer inside a tower space
+  can do; there is now nothing to plan there.
+
 ## 2026-12-22 — Folders as towers, part 6: layers, universes and pets across spaces
 
 - **The owner's shadow layer shows inside towers.** A hidden folder appears in the space of the

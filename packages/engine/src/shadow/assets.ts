@@ -51,6 +51,12 @@ const strip = (
 export const SUDO_ICON_PATH = `${SHADOW_ASSET_BASE}/ui_icon_sudo_soft.png`;
 
 export const SHADOW_TEXTURES = {
+	/** The upside-down tower's bodies by storey count (shadow/tower.ts in the asset pipeline). */
+	towerBodies: {
+		2: image("tower-2-body", "tower_2_body_nether_soft.png"),
+		3: image("tower-3-body", "tower_3_body_nether_soft.png"),
+		4: image("tower-4-body", "tower_4_body_nether_soft.png"),
+	},
 	netherrack: sheet(
 		"netherrack-tiles",
 		"netherrack_tiles_soft.png",

@@ -110,6 +110,9 @@ A `cabn.json` at the root of a project changes how its world is built. It is val
 | `history.maxPackBytes` | integer | 20 MiB (20971520) | 1 MiB (1048576) to 200 MiB (209715200). Over it, commits per branch halve until the pack fits. |
 | `history.maxBlobBytes` | integer | 2 MiB (2097152) | 16 KiB (16384) to 25 MiB (26214400). Larger file versions are "not shipped". |
 | `history.releases` | boolean | `true` | `false` skips the build-time GitHub releases request. |
+| `towers.auto` | boolean | `true` | Folders become towers by the rule below; `false` leaves only `towers.always`. |
+| `towers.minFiles` | integer | 30 | 2 to 1,000,000. A folder with subfolders becomes a tower from this many files in its subtree (a folder with no files of its own and one subfolder counts as that subfolder; the root never). |
+| `towers.always` / `towers.never` | folder paths | none | Up to 200 each. Force a folder to be a tower, or keep it a clearing. A folder in both is a config error; one naming no folder is a warning. |
 | `embedCheck` | boolean | `true` | `false` skips the build-time check of whether url previews can be framed; every one is then assumed framable. `--offline` does the same. |
 | `guide` | boolean | shown in the first world of a shelf | `false` hides Wren. By default she appears in the first world listed in `shelf.json` and in a world opened on its own (such as `cabn serve`). |
 

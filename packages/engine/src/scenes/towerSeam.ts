@@ -18,8 +18,6 @@ import {
 	CASTLE_DRAGON_FRAME_HEIGHT,
 	CASTLE_DRAGON_FRAME_WIDTH,
 	CASTLE_DRAGON_NAMES,
-	CASTLE_FLOOR_SHEET_KEY,
-	CASTLE_FLOOR_SHEET_PATH,
 	CASTLE_SKY_KEY,
 	CASTLE_SKY_PATH,
 	CASTLE_TORCH_FRAME_COUNT,
@@ -60,11 +58,6 @@ import {
 	towerStoreysFor,
 	towerTree,
 } from "../systems/towerSpaces.js";
-import {
-	DEFAULT_SKIN,
-	type SkinSheet,
-	type WorldSkin,
-} from "../systems/worldLayer.js";
 import type { MapTowerInput } from "../systems/worldMap.js";
 
 /** Towers are landmarks: drawn at the arches' 2x, not the scatter props' 1x. */
@@ -90,25 +83,7 @@ const BACKDROP_DEPTH = 5.8;
 const SKY_PARALLAX = 0.35;
 const WIND_PX_PER_SEC = 6;
 
-const FLOOR_SHEET: SkinSheet = {
-	key: CASTLE_FLOOR_SHEET_KEY,
-	path: CASTLE_FLOOR_SHEET_PATH,
-	frameWidth: 32,
-	frameHeight: 32,
-	frames: 20,
-};
-
-/**
- * Inside a tower the world is a castle hall: the castle floor for both the
- * continuous field and every clearing (its kerbed edges give each clearing a
- * raised dais), no outdoor ground tint. Everything else is the default look.
- */
-export const INTERIOR_SKIN: WorldSkin = {
-	...DEFAULT_SKIN,
-	id: "tower-interior",
-	fieldTiles: FLOOR_SHEET,
-	clearingTiles: FLOOR_SHEET,
-};
+export { INTERIOR_SKIN } from "../systems/towerSkin.js";
 
 interface TextureSpec {
 	key: string;
@@ -333,12 +308,14 @@ export class TowerSeam {
 	}
 
 	/** Draws a tower on its plot; returns the body, whose height the label goes under. */
+	/** `bodies`: a world layer's own tower art by storey count (the upside-down tower), in place of the normal body. */
 	drawTower(
 		scene: Phaser.Scene,
 		pos: Position,
 		tower: Tower,
 		tint: number,
 		depth: number,
+		bodies?: Partial<Record<TowerStoreys, { key: string }>>,
 	): Phaser.GameObjects.Image {
 		const storeys = towerStoreysFor(tower.fileCount);
 		const footY = pos.y + TOWER_FOOT_DROP;
@@ -350,7 +327,7 @@ export class TowerSeam {
 			.setDepth(depth)
 			.play(flagAnim(storeys));
 		return scene.add
-			.image(pos.x, footY, towerBodyKey(storeys))
+			.image(pos.x, footY, bodies?.[storeys]?.key ?? towerBodyKey(storeys))
 			.setOrigin(0.5, 1)
 			.setScale(TOWER_SCALE)
 			.setDepth(depth + 0.001);

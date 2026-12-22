@@ -110,7 +110,16 @@ export const NETHER_SKIN: WorldSkin = {
 		maxPools: 220,
 	},
 	parchment: T.parchment,
-	tower: null,
+	// Owner ruling 2026-12-22: hidden folders live in the red world, so a
+	// tower there is its "evil" self: blackstone and embers, a dark red
+	// roof, and a reddish glare at its foot. Inside, the hall stays a hall
+	// with its floor recoloured (systems/towerSkin.ts's interiorSkin).
+	tower: {
+		exterior: T.towerBodies,
+		floorTiles: null,
+		roofTint: 0x8a1c1c,
+		glow: { color: 0xe0381c, radiusPx: 210, alpha: 0.45 },
+	},
 };
 
 /** M2's name for the realm's skin, kept so existing imports still resolve. */

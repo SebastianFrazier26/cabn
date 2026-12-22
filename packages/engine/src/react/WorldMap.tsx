@@ -154,9 +154,10 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 	// where you are now instead. Mounted whatever the map's state, first in
 	// both returns: a live region added with its text already set is usually
 	// not announced, and the map unmounts while the scene restarts.
+	// A bare polite live region, not role="status": the loading card is the
+	// page's one status, and a second one made it ambiguous (getByRole).
 	const announcer = (
 		<div
-			role="status"
 			aria-live="polite"
 			className="cabn-sr-only"
 			data-testid="space-announcer"

@@ -188,6 +188,10 @@ export interface WorldSkin {
 export interface SkinTower {
 	exterior: Partial<Record<TowerStoreys, SkinImage>>;
 	floorTiles: SkinSheet | null;
+	/** Multiply tint on every tower's roof, banner and flag in place of the world colour. */
+	roofTint: number | null;
+	/** A light pool at every tower's foot (the upside-down world's reddish glare). */
+	glow: { color: number; radiusPx: number; alpha: number } | null;
 }
 
 function skinTowerTextures(t: SkinTower): SkinImage[] {
