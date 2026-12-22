@@ -4,7 +4,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { clickWalkToward, holdKey, scaled, walkToward } from "./helpers";
+import {
+	clickWalkToward,
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	walkToward,
+} from "./helpers";
 
 // AI pets end to end, against a MOCKED provider (page.route): no real key
 // and no real provider request ever leaves the test browser. Covers setup
@@ -177,8 +183,7 @@ async function enterFirstWorld(page: Page) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(async () => (await state(page))?.petWorld, {
 			timeout: scaled(15_000),

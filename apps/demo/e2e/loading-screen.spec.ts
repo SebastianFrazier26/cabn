@@ -3,7 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import {
+	enterCabin,
+	holdKey,
+	SAMPLE_CABIN,
+	scaled,
+	standWithin,
+} from "./helpers";
 
 // The loading overlay end to end: a slow world.json (Playwright route
 // throttling) shows the panel over the held cabin fade with the world's
@@ -180,9 +186,9 @@ async function waitForWorld(page: Page, base = "/worlds/sample/") {
 }
 
 /** shelf.json lists the sample world first; ShelfScene puts it due north. */
-async function enterSampleWorld(page: Page) {
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+/** Returns once the entry starts: the specs watch the load itself. */
+function enterSampleWorld(page: Page) {
+	return enterCabin(page, SAMPLE_CABIN, { awaitWorld: false });
 }
 
 async function returnToShelf(page: Page) {
@@ -193,7 +199,7 @@ async function returnToShelf(page: Page) {
 			manifest.clusters[0]
 		).pos as { x: number; y: number };
 	});
-	await walkToward(page, { x: root.x + 70, y: root.y }, 30);
+	await standWithin(page, { x: root.x + 70, y: root.y }, 30);
 	await holdKey(page, "Escape");
 }
 

@@ -1,5 +1,48 @@
 # Changelog
 
+## 2026-12-22 — e2e: the rest of the specs on the shared cabin-entry helpers
+
+- **17 more specs enter the shelf's cabins through `e2e/helpers.ts` instead of a hand-copied
+  `walkToward` + Enter**, so they get the same fixes the signs/map/towers flakes needed:
+  `standWithin` before Enter, the `until` stop when a click-walk handover goes into the cabin by
+  itself, and the full `WORLD_LOAD_TIMEOUT_MS` world wait (several waited 10s). `a11y`,
+  `caret-geometry`, `embeds`, `encounter-popup`, `file-caret`, `file-view-bugs`, `git`,
+  `ground-stream` (its own key-burst loop, and its unscaled 60s budget, now
+  `scaled(60_000) + WORLD_LOAD_TIMEOUT_MS`), `guide`, `loading-screen`, `markdown-preview`,
+  `media`, `monster-reentry`, `pets`, `portal-types`, `showcase`, `world-bounds`.
+- New `enterCabin(page, cabin, { awaitWorld, base })` is `enterSampleCabin` for any cabin (the
+  notes vault, due south, for `guide` and `showcase`). With `base` it waits for that world, so a
+  wrong cabin fails at the entry naming both; `enterSampleCabin` passes `/worlds/sample/`.
+  `awaitWorld: false` returns once the entry starts, for `loading-screen`, which watches the load
+  itself. `SAMPLE_CABIN` is exported.
+- The Esc-at-the-landing walks in `guide` and `loading-screen` use `standWithin` too. Specs that
+  enter a second time (`guide`, `portal-types`) first wait for the shelf to clear the last
+  world's base, which the helper would otherwise read as the new entry having started.
+- `git.spec`'s walk to the rift uses `standWithin` (Enter acts within 60px) and stops once a
+  click-walk onto the rift has opened the picker by itself; the bare `walkToward` + Enter
+  failed 1 in 3 under two workers.
+- `signs.spec`'s internal-link walk to the docs fountain had a fixed 20s poll that failed under
+  load with the player ~945px out and still walking. It now waits while the player moves (90s
+  cap) and fails only when they stop short, saying where, like `map.spec`'s marker walk.
+- `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`,
+  resting 115-155px from the cabin (the card shows within 170px, and a click on the spot stays
+  well outside the cabin's ~60px hit radius); a "near enough" stop left the player outside the
+  card's range once in 3.
+- `standWithin` switches to click-walking from its third try. Under heavy load one key burst
+  carries the player ~80px whatever its length, so a window narrower than that never converges
+  by keys (seen oscillating 60px from the cabin for the whole budget). Clickable targets pass
+  `until` as before.
+- `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
+  on screen, read off the active scene's camera, instead of assuming the player is at the canvas
+  centre (the camera stops at the scene's edge). A hop that would leave the canvas is shortened
+  along its line, keeping clicks 80px inside the edges, clear of the HUD.
+- `world-bounds` restarts the shelf camera's follow after its corner sweep. The sweep stops the
+  follow and leaves the camera at the bottom-right corner, so at 1920x1200 the sample cabin was
+  off the canvas for the walk that followed and every click-walk fallback went the wrong way
+  (2 of 3 runs, then 1 of 3 after the camera-based clicks). Not an engine bug.
+- Test-only; no package bump, so no changeset. Arch, door and rift walks (`art-polish`,
+  `monsters`, `monster-redraw`, `embed-monsters`) still use a bare `walkToward`.
+
 ## 2026-12-22 — e2e flakes: signs, map, towers; per-worker serve ports
 
 - **`signs`, `map` and `towers` e2e no longer flake under two workers.** Root causes, all
@@ -31,13 +74,6 @@
   100 per parallel slot), so two workers running the same spec (`--repeat-each`) no longer
   fail with EADDRINUSE. `a11y.spec.ts`'s owner server moves from 5044 (shared with
   `spellbook-serve`) to 5047. Test-only; no package bump, so no changeset.
-## 2026-12-22 — Rift switches no longer trip the page's CSP
-
-- **Switching universes at the rift no longer logs a Content-Security-Policy violation.** A file
-  missing from an in-browser (git universe) world resolved to a `data:,` url, which `connect-src`
-  blocks; since towers (part 4) every switch fetched the optional `towers.json` a universe never
-  has. A missing entry now resolves to one shared empty `blob:` url (`render/resolveUrl.ts`),
-  which the policy already allows and which fails every parse the same way. No policy change.
 
 ## 2026-12-22 — Folders as towers, part 4: walking into them
 

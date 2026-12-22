@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // The file view's rendered markdown preview (react/MarkdownPreview.tsx):
 // toggles both ways, renders the document, and keeps untrusted markup inert.
@@ -34,8 +34,7 @@ async function openMarkdownFile(page: Page, portalId: string) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(() => mode(page), { timeout: scaled(10_000) })
 		.toBe("world");

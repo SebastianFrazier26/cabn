@@ -3,7 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToPortal, walkToward } from "./helpers";
+import {
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	walkToPortal,
+	walkToward,
+} from "./helpers";
 
 // Web portals end to end: a site whose headers refuse framing never gets an
 // iframe (title card + "Open in browser" instead), and a framable site's one
@@ -122,13 +128,7 @@ test("web portals: blocked site falls back, framable page docks and returns the 
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 
 	// --- blocked site: no iframe anywhere, fallback card in the dock --------

@@ -234,17 +234,29 @@ test("signs: popup, reader, internal link walks, web link opens a tab; no sign i
 	);
 	await reader.getByRole("button", { name: "the docs grove" }).click();
 	await expect(reader).toBeHidden();
-	await expect
-		.poll(
-			async () => {
-				const p = (await state(page))?.playerPos;
-				return p
-					? Math.hypot(p.x - docs.pos.x, p.y - (docs.pos.y + 86))
-					: Infinity;
-			},
-			{ timeout: scaled(20_000) },
-		)
-		.toBeLessThan(40);
+	// The link's walk is frame-bound: under load it can still be ~900px out
+	// and moving at 20s. Wait while it moves; fail only when it stops short.
+	const fountain = { x: docs.pos.x, y: docs.pos.y + 86 };
+	let last = (await state(page))?.playerPos;
+	let lastMoved = Date.now();
+	let dist = Number.POSITIVE_INFINITY;
+	const deadline = Date.now() + scaled(90_000);
+	while (Date.now() < deadline) {
+		const p = (await state(page))?.playerPos;
+		if (p) {
+			dist = Math.hypot(p.x - fountain.x, p.y - fountain.y);
+			if (dist < 40) break;
+			if (last && Math.hypot(p.x - last.x, p.y - last.y) > 1)
+				lastMoved = Date.now();
+			else if (Date.now() - lastMoved > scaled(8_000)) break;
+			last = p;
+		}
+		await page.waitForTimeout(250);
+	}
+	expect(
+		dist,
+		`the link walk stopped at ${JSON.stringify(last)}, fountain ${JSON.stringify(fountain)}`,
+	).toBeLessThan(40);
 	expect(startDist).toBeGreaterThan(200);
 
 	// The docs grove's own sign, opened by clicking its post: the click is

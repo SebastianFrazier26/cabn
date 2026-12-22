@@ -53,12 +53,8 @@ export function resolveBundleUrl(url: string): string {
 	const slash = rest.indexOf("/");
 	const bundle = memoryWorlds.get(rest.slice(0, slash));
 	const value = bundle?.get(rest.slice(slash + 1));
-	// A missing entry must still fail like a 404 would, not fall through to some
-	// other origin: an empty body fails every JSON/image/audio parse. It is a
-	// blob:, not `data:,` (used until 2026-12-22), because connect-src allows
-	// blob: and not data: — an optional sidecar a universe lacks (towers.json)
-	// was logging a CSP violation on every rift switch.
-	if (value === undefined) return missingEntryUrl();
+	// A missing entry must still fail like a 404 would, not fall through to some other origin.
+	if (value === undefined) return "data:,";
 	const ext = url.slice(url.lastIndexOf(".") + 1).toLowerCase();
 	const blob = new Blob([value as BlobPart], {
 		type: CONTENT_TYPES[ext] ?? "application/octet-stream",
@@ -66,13 +62,6 @@ export function resolveBundleUrl(url: string): string {
 	const made = URL.createObjectURL(blob);
 	blobUrls.set(url, made);
 	return made;
-}
-
-let emptyBlobUrl: string | undefined;
-
-function missingEntryUrl(): string {
-	emptyBlobUrl ??= URL.createObjectURL(new Blob([]));
-	return emptyBlobUrl;
 }
 
 export function resolveRelativeUrl(base: string, url: string): string {
