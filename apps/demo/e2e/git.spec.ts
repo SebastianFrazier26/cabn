@@ -351,11 +351,24 @@ test("git: the map timeline highlights the files a commit changed", async ({
 	await expect(page.getByTestId("map-timeline-commit")).toContainText(
 		"Polish the README",
 	);
-	await expect(
-		page.locator(
-			'[data-testid=map-cluster-changed][data-portal-ids~="README.md"]',
-		),
-	).toHaveCount(1);
+	// data-portal-ids is a JSON array: a space-separated list (and a ~=
+	// selector) breaks on a path with a space in it.
+	await expect
+		.poll(() =>
+			page
+				.getByTestId("map-cluster-changed")
+				.evaluateAll(
+					(rings) =>
+						rings.filter((ring) =>
+							(
+								JSON.parse(
+									ring.getAttribute("data-portal-ids") ?? "[]",
+								) as string[]
+							).includes("README.md"),
+						).length,
+				),
+		)
+		.toBe(1);
 	await shoot(page, "map-timeline-day");
 	const slider = page.getByTestId("map-timeline-slider");
 	await slider.focus();

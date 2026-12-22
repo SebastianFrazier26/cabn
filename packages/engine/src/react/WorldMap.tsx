@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { StoreApi } from "zustand/vanilla";
 import type { CabnBus } from "../bridge/events.js";
 import type { CabnStore } from "../bridge/store.js";
@@ -326,6 +334,7 @@ function MapDrawing({
 	const visited = useCabnStore(store, (s) => s.visitedClusterIds);
 	const defeated = useCabnStore(store, (s) => s.defeatedMonsterIds);
 	const layerTokens = useCabnStore(store, (s) => s.layerUiTokens);
+	const patternId = useId();
 	const layerColor = toCssColor(
 		layerTokens?.accentPink ?? LAYER_FALLBACK_COLOR,
 	);
@@ -369,7 +378,10 @@ function MapDrawing({
 	);
 	const strays = useMemo(() => roadMonsters(map, defeated), [map, defeated]);
 	const px = large ? 2 : 1;
-	const pattern = large ? "cabn-map-meadow" : "cabn-minimap-meadow";
+	// A fixed id repeats when the minimap and the open map are both mounted.
+	// useId's own punctuation is stripped so the
+	// url(#...) reference stays a plain name.
+	const pattern = `cabn-meadow-${patternId.replace(/[^\w-]/g, "")}`;
 	const font = { fontFamily: "var(--cabn-font-display)" };
 	return (
 		<svg
@@ -439,7 +451,7 @@ function MapDrawing({
 							<polygon
 								data-testid="map-cluster-changed"
 								data-cluster-id={c.id}
-								data-portal-ids={c.changed.join(" ")}
+								data-portal-ids={JSON.stringify(c.changed)}
 								points={pixelDiscPoints(x, y, c.r + 5, px)}
 								fill="none"
 								stroke="#ffd23f"
