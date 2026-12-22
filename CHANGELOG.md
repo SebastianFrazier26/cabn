@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 — Hosted backend retired
+
+- **`deploy-backend.yml` removed; the `cabn-backend` Railway service is retired.** (Owner ruling
+  2026-12-22.) The site's demo is the separate `cabn-demo` service, which never called the
+  backend. `apps/backend` is kept for a later redeploy, and the demo Dockerfile still copies its
+  `package.json` for the workspace install. README's "Deploying (Railway)" and CLAUDE.md now
+  cover the demo only.
+
 ## 2026-12-22 — Folders as towers, part 1: the converter plans them
 
 - **The converter decides which folders become towers and lays out each tower's inside.** (Owner
