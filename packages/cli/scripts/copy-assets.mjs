@@ -52,6 +52,7 @@ export const PLACEHOLDERS = [
 	"npc_guide_bubble_soft.webp",
 	"npc_guide_portrait_soft.webp",
 	"prop_seyn_sign_soft.webp",
+	"prop_group_signs_soft.webp",
 	"ui_icon_sign_soft.webp",
 	"ui_icon_owner_soft.webp",
 	"imp_idle0_soft.webp",

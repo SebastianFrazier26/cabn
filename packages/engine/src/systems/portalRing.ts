@@ -411,6 +411,18 @@ export interface PortalWeb {
 	ringAngles: number[][];
 	/** One per portal, in portal order: the outer ring clockwise from the top, then each inner ring the same way. */
 	arches: WebArch[];
+	/** Where a ring's arches change group with room between them for a signpost; empty without groups. */
+	groupGaps: GroupGap[];
+}
+
+export interface GroupGap {
+	radius: number;
+	/** The middle of the gap. */
+	angle: number;
+	/** Index (portal order) of the first arch after the gap, clockwise: the group the gap opens. */
+	next: number;
+	/** Arc length the gap adds to the ring's spacing within a group, px. */
+	widthPx: number;
 }
 
 function gatedCapacity(
@@ -501,10 +513,17 @@ export function layoutPortalWeb(
 	throughRoads: readonly ThroughRoad[],
 	budgetRadius: number,
 	sizes: PortalRingSizes,
+	groups: readonly string[] = [],
 ): PortalWeb {
 	const radii = webRingRadii(budgetRadius, sizes);
 	if (portalCount <= 0)
-		return { radius: budgetRadius, ringRadii: [], ringAngles: [], arches: [] };
+		return {
+			radius: budgetRadius,
+			ringRadii: [],
+			ringAngles: [],
+			arches: [],
+			groupGaps: [],
+		};
 	const gatesPerRing = radii.map((r) =>
 		webGates(pathAnglesRad, center, r, throughRoads, sizes),
 	);
@@ -522,17 +541,31 @@ export function layoutPortalWeb(
 		if (held < portalCount) continue;
 		const shares = shareByCapacity(portalCount, capacities.slice(0, used));
 		const ringAngles: number[][] = [];
+		const groupGaps: GroupGap[] = [];
+		let first = 0;
 		for (let k = 0; k < used; k++) {
+			const count = shares[k] ?? 0;
+			const radius = radii[k] ?? budgetRadius;
 			const angles = ringAnglesFor(
-				shares[k] ?? 0,
+				count,
 				gatesPerRing[k] ?? [],
-				radii[k] ?? budgetRadius,
+				radius,
 				ringSizes,
 			);
 			if (!angles) break;
-			ringAngles.push(angles);
+			const spread = spreadGroups(
+				angles,
+				groups.slice(first, first + count),
+				gatesPerRing[k] ?? [],
+				radius,
+				sizes,
+			);
+			ringAngles.push(spread.angles);
+			for (const gap of spread.gaps)
+				groupGaps.push({ ...gap, radius, next: first + gap.next });
+			first += count;
 		}
-		if (ringAngles.length === used) return webOf(radii, ringAngles);
+		if (ringAngles.length === used) return webOf(radii, ringAngles, groupGaps);
 	}
 	// Every gate width failed: so many roads cut the web that even arcs with
 	// zero-width gates can't hold the arches. Path-blind rings, never wider
@@ -549,7 +582,11 @@ export function layoutPortalWeb(
 	);
 }
 
-function webOf(radii: readonly number[], ringAngles: number[][]): PortalWeb {
+function webOf(
+	radii: readonly number[],
+	ringAngles: number[][],
+	groupGaps: GroupGap[] = [],
+): PortalWeb {
 	const kept = ringAngles
 		.map((angles, k) => ({ radius: radii[k] ?? 0, angles }))
 		.filter((ring) => ring.angles.length > 0);
@@ -560,5 +597,118 @@ function webOf(radii: readonly number[], ringAngles: number[][]): PortalWeb {
 		arches: kept.flatMap((ring) =>
 			ring.angles.map((angle) => ({ radius: ring.radius, angle })),
 		),
+		groupGaps,
 	};
+}
+
+/** The widest gap spreadGroups opens between two groups, as a share of an arch slot: room for a signpost without loosening the ring into a scatter. */
+export const GROUP_GAP_SLOTS = 1 / 3;
+/** A gap narrower than this (share of a slot) gets no signpost: it would stand against the arches. */
+export const GROUP_SIGN_MIN_SLOTS = 0.2;
+
+/**
+ * Opens a gap between arch groups on one ring (2026-12-22 owner ruling: a
+ * small gap and a signpost where a clearing's arches change type). Only the
+ * slack a ring already has is redistributed: each run of arches between two
+ * gates keeps its two end arches where they were (so every gate keeps its
+ * clearance) and its arches stay a slot apart, so the web, its budget and
+ * the converter's mirror are untouched. A ring with no gates is one run round
+ * the whole circle, its first arch still at the top. A tight ring opens
+ * narrower gaps or none; reserving room in the budget instead would have
+ * grown clearings and the converter with them.
+ */
+function spreadGroups(
+	angles: readonly number[],
+	groups: readonly string[],
+	gates: readonly number[],
+	radius: number,
+	sizes: PortalRingSizes,
+): { angles: number[]; gaps: Omit<GroupGap, "radius">[] } {
+	const n = angles.length;
+	if (n < 2 || groups.length !== n || new Set(groups).size < 2)
+		return { angles: [...angles], gaps: [] };
+	// Clockwise from the top, the order the arches (and groups) come in.
+	const fromTop = (a: number) => normalize(a + Math.PI / 2);
+	const at = angles.map(fromTop);
+	const gateAt = gates.map(fromTop);
+	const slot = sizes.archSlotPx / radius;
+	const maxGap = (sizes.archSlotPx * GROUP_GAP_SLOTS) / radius;
+	const clearance = (sizes.archSlotPx + sizes.pathGatePx) / 2 / radius;
+	const out = [...at];
+	const gaps: Omit<GroupGap, "radius">[] = [];
+	const differs = (i: number) => groups[i] !== groups[(i + 1) % n];
+	const gateBetween = (i: number) => {
+		const a = at[i] ?? 0;
+		const span = normalize((at[(i + 1) % n] ?? 0) - a);
+		return gateAt.some((g) => {
+			const d = normalize(g - a);
+			return d > 0 && d < span;
+		});
+	};
+	const runs: number[][] = [];
+	if (gateAt.length === 0) {
+		runs.push(Array.from({ length: n }, (_, i) => i));
+	} else {
+		const breaks = Array.from({ length: n }, (_, i) => gateBetween(i));
+		const start = breaks.indexOf(true);
+		if (start < 0) return { angles: [...angles], gaps: [] };
+		let run: number[] = [];
+		for (let k = 1; k <= n; k++) {
+			const i = (start + k) % n;
+			run.push(i);
+			if (breaks[i]) {
+				runs.push(run);
+				run = [];
+			}
+		}
+	}
+	const closed = gateAt.length === 0;
+	for (const run of runs) {
+		const m = run.length;
+		const steps = closed ? m : m - 1;
+		if (steps < 1) continue;
+		const boundary = run.map((i, k) => (k < steps ? differs(i) : false));
+		const b = boundary.filter(Boolean).length;
+		if (b === 0) continue;
+		const first = run[0] ?? 0;
+		const last = run[m - 1] ?? 0;
+		let start = at[first] ?? 0;
+		let extent = closed ? TAU : normalize((at[last] ?? 0) - start);
+		const short = steps * slot + b * maxGap - extent;
+		if (!closed && short > 0) {
+			// Widen into whatever the run's own gates leave beyond their
+			// clearance, so an evenly spaced ring's spare grass is used too.
+			const end = at[last] ?? 0;
+			const back = Math.max(
+				0,
+				Math.min(...gateAt.map((g) => normalize(start - g))) - clearance,
+			);
+			const ahead = Math.max(
+				0,
+				Math.min(...gateAt.map((g) => normalize(g - end))) - clearance,
+			);
+			const takeBack = Math.min(back, Math.max(short / 2, short - ahead));
+			const takeAhead = Math.min(ahead, short - takeBack);
+			start -= takeBack;
+			extent += takeBack + takeAhead;
+		}
+		const gap = Math.max(0, Math.min(maxGap, (extent - steps * slot) / b));
+		const step = (extent - b * gap) / steps;
+		let a = start;
+		run.forEach((i, k) => {
+			out[i] = a;
+			if (k >= steps) return;
+			if (
+				boundary[k] &&
+				gap * radius >= sizes.archSlotPx * GROUP_SIGN_MIN_SLOTS
+			)
+				gaps.push({
+					angle: normalize(a + (step + gap) / 2 - Math.PI / 2),
+					next: (i + 1) % n,
+					widthPx: gap * radius,
+				});
+			a += step + (boundary[k] ? gap : 0);
+		});
+	}
+	return { angles: out.map((a) => normalize(a - Math.PI / 2)), gaps };
 }

@@ -45,6 +45,14 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	await page.keyboard.press("m");
 	await expect(page.getByRole("dialog", { name: "World map" })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("map-overview.png") });
+	// Each monster marker carries its count as the number inside it.
+	for (const pip of await page.getByTestId("map-monster").all()) {
+		const count = await pip.getAttribute("data-monsters");
+		if (count !== null)
+			await expect(pip.locator("text")).toHaveText(
+				Number(count) > 99 ? "99+" : count,
+			);
+	}
 	const before = (await state(page)).pos;
 	await holdKey(page, "ArrowRight", 300);
 	expect((await state(page)).pos).toEqual(before);
@@ -65,13 +73,32 @@ test("map: movement, modal keys, typing, destinations and shelf lifecycle", asyn
 	await page.locator("canvas").click({ position: { x: 600, y: 400 } });
 	await page.keyboard.press("m");
 	await expect(page.getByTestId("world-map")).toBeVisible();
-	// A clearing walks to its first file.
-	const target = (await state(page)).map?.portals[0];
-	if (!target?.clusterId) throw new Error("No map portal");
+	// A clearing walks to its first file; clearings whose markers would
+	// overlap at the map's zoom share one marker, which walks to its
+	// representative's first file (data-walk-to).
+	const markers = page.getByTestId("map-cluster");
+	const groups = await markers.evaluateAll((els) =>
+		els.map((el) => ({
+			id: el.getAttribute("data-cluster-id"),
+			ids: JSON.parse(el.getAttribute("data-cluster-ids") ?? "[]") as string[],
+			count: Number(el.getAttribute("data-portal-count")),
+			walkTo: el.getAttribute("data-walk-to"),
+		})),
+	);
+	const summary = (await state(page)).map;
+	if (!summary) throw new Error("No world map");
+	// Every clearing is on the map exactly once, and the counts add up.
+	expect(groups.flatMap((g) => g.ids).sort()).toEqual(
+		summary.clusters.map((c) => c.id).sort(),
+	);
+	expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(
+		summary.portals.filter((p) => p.clusterId !== undefined).length,
+	);
+	const pick = groups.find((g) => g.walkTo);
+	const target = summary.portals.find((p) => p.id === pick?.walkTo);
+	if (!pick || !target) throw new Error("No map portal");
 	await page
-		.locator(
-			`[data-testid="map-cluster"][data-cluster-id="${target.clusterId}"]`,
-		)
+		.locator(`[data-testid="map-cluster"][data-cluster-id="${pick.id}"]`)
 		.click();
 	await expect(page.getByTestId("world-map")).toHaveCount(0);
 	await expect

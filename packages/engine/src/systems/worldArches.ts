@@ -41,6 +41,19 @@ export interface ClusterArches {
 	portalIds: string[];
 	pathAngles: number[];
 	positions: Map<string, RingPoint>;
+	/** A signpost per gap the web opened between arch groups, naming the group it opens. */
+	groupSigns: GroupSign[];
+}
+
+export interface GroupSign {
+	pos: RingPoint;
+	/** The first arch of the group the sign opens. */
+	portalId: string;
+	/** Where on the ring the gap is, from the hub (radians, y down). */
+	angle: number;
+	variant: ArchVariant;
+	/** Arc length the gap adds to the spacing within a group, px. */
+	widthPx: number;
 }
 
 /** Every cluster's arch web, the hero arch aside. Pure: what WorldScene draws and what the layout tests measure. */
@@ -89,6 +102,7 @@ export function layoutWorldArches(
 			roads,
 			sizes,
 		);
+		const variants = portalIds.map(input.variantOf);
 		const web = layoutPortalWeb(
 			portalIds.length,
 			pathAngles,
@@ -96,6 +110,7 @@ export function layoutWorldArches(
 			roads,
 			budget,
 			sizes,
+			variants,
 		);
 		const positions = new Map<string, RingPoint>();
 		portalIds.forEach((id, i) => {
@@ -106,7 +121,24 @@ export function layoutWorldArches(
 				y: cluster.pos.y + Math.sin(arch.angle) * arch.radius,
 			});
 		});
-		out.set(cluster.id, { budget, web, portalIds, pathAngles, positions });
+		const groupSigns = web.groupGaps.map((gap) => ({
+			pos: {
+				x: cluster.pos.x + Math.cos(gap.angle) * gap.radius,
+				y: cluster.pos.y + Math.sin(gap.angle) * gap.radius,
+			},
+			portalId: portalIds[gap.next] ?? "",
+			angle: gap.angle,
+			variant: variants[gap.next] ?? "generic",
+			widthPx: gap.widthPx,
+		}));
+		out.set(cluster.id, {
+			budget,
+			web,
+			portalIds,
+			pathAngles,
+			positions,
+			groupSigns,
+		});
 	}
 	return out;
 }

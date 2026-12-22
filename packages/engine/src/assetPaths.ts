@@ -54,6 +54,12 @@ export const PORTAL_ARCH_FRAME_COUNT = 6;
 export const PORTAL_VARIANT_SHEET_KEY = "portal-arch-variants";
 export const PORTAL_VARIANT_SHEET_PATH = `${ASSET_BASE}/placeholders/portal_arch_variants_soft.webp`;
 
+// Arch-group waymarkers (2026-12-22): one frame per ARCH_VARIANTS entry, then
+// the plain arch's, 7 per row — tools/asset-pipeline's group-signs.ts.
+// Optional: without it the gaps between arch groups stay empty.
+export const GROUP_SIGN_SHEET_KEY = "arch-group-signs";
+export const GROUP_SIGN_SHEET_PATH = `${ASSET_BASE}/placeholders/prop_group_signs_soft.webp`;
+
 export const BONFIRE_FRAME_COUNT = 4;
 
 // M6 monster sprites. Ghost (M2) is a single static image — no idle animation
