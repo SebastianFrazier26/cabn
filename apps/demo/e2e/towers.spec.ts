@@ -267,6 +267,9 @@ test("the map, the folder list and the orb know about towers", async ({
 	await page.keyboard.press("Enter");
 	await waitInSpace(page, "@tower/castle");
 	await expect(page.getByTestId("minimap-space")).toHaveText("in castle");
+	// The status line stays mounted through the climb and now names the castle.
+	await expect(page.getByTestId("space-announcer")).toHaveCount(1);
+	await expect(page.getByTestId("space-announcer")).toContainText(", castle");
 
 	// The breadcrumb climbs back out.
 	await setStore(page, "setMapOpen", true);

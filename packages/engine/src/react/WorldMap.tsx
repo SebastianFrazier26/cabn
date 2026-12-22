@@ -149,22 +149,27 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 			previous?.focus();
 		};
 	}, [open]);
-	if (!map || mode !== "world") return null;
+	// A climb into or out of a tower moves the whole page without moving focus
+	// (the game reads keys off the window, so focus stays on the page): say
+	// where you are now instead. Mounted whatever the map's state, first in
+	// both returns: a live region added with its text already set is usually
+	// not announced, and the map unmounts while the scene restarts.
+	const announcer = (
+		<div
+			role="status"
+			aria-live="polite"
+			className="cabn-sr-only"
+			data-testid="space-announcer"
+		>
+			{trail && trail.length > 0
+				? `You are in ${trail.map((c) => c.label).join(", ")}`
+				: ""}
+		</div>
+	);
+	if (!map || mode !== "world") return <>{announcer}</>;
 	return (
 		<>
-			{/* A climb into or out of a tower moves the whole page without moving
-			    focus (the game reads keys off the window, so focus stays on the
-			    page): say where you are now instead. */}
-			<div
-				role="status"
-				aria-live="polite"
-				className="cabn-sr-only"
-				data-testid="space-announcer"
-			>
-				{trail && trail.length > 0
-					? `You are in ${trail.map((c) => c.label).join(", ")}`
-					: ""}
-			</div>
+			{announcer}
 			<div
 				className="cabn-panel cabn-minimap"
 				data-testid="world-minimap"
