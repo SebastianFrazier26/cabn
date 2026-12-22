@@ -1,6 +1,6 @@
 # @cabn/cli
 
-## 0.3.0
+## 0.3.1
 
 ### Minor Changes
 
@@ -15,6 +15,7 @@
 
 - b7f2292: Cosmetic world fixes: a clearing's edge is one continuous outline instead of a chain of outlined boxes (the ground edge tiles no longer shade the sides they share), and props (cottages, trees, lamps, wells) no longer stack on each other or sit across an arch, including another clearing's.
 - 4fcfcd7: World map: clearing markers that would overlap at the map's scale merge into one with the combined counts, and the large map's monster markers show their count. In the world, where a clearing's arches change type the ring opens a small gap (using only room it already has) with a waymarker signpost carrying the next group's emblem. The cli bundles the new signpost sheet.
+- Updated dependencies [3fb562c]
 - Updated dependencies [86d8a39]
 - Updated dependencies [b7f2292]
 - Updated dependencies [1ea6139]
@@ -33,8 +34,8 @@
 - Updated dependencies [98c2daa]
 - Updated dependencies [139539e]
 - Updated dependencies [6e4086d]
-  - @cabn/engine@0.4.0
-  - @cabn/shadow-art@0.3.0
+  - @cabn/engine@0.4.1
+  - @cabn/shadow-art@0.3.1
   - @cabn/world-schema@0.3.0
   - @cabn/converter@0.4.0
 

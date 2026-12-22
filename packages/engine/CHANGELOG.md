@@ -1,6 +1,6 @@
 # @cabn/engine
 
-## 0.4.0
+## 0.4.1
 
 ### Minor Changes
 
@@ -18,6 +18,7 @@
 
 ### Patch Changes
 
+- 3fb562c: A quick tap of Esc, or of a run's keys (Space, N, 1/2/4, Esc), is no longer dropped. They were read with Phaser's `Keyboard.JustDown`, which a key-up in the same pass of the key queue clears, so a tap on a slow frame did nothing: Esc at a tower's landing or the world's bonfire left you where you were. They now latch on key-down like Enter (`PressLatch`), read once a frame, and a run's keys are dropped while a panel is open in front of it.
 - b7f2292: Cosmetic world fixes: a clearing's edge is one continuous outline instead of a chain of outlined boxes (the ground edge tiles no longer shade the sides they share), and props (cottages, trees, lamps, wells) no longer stack on each other or sit across an arch, including another clearing's.
 - 1ea6139: Live embeds fail closed: when the engine cannot tell the host page's own origin (no window, an empty origin, a url that will not parse) it no longer frames the page and shows the static link card instead.
 - 31be825: Rust, Go, YAML, TOML and shell files are syntax highlighted in the file view, the spellbook and arch previews, through `@codemirror/legacy-modes` (pinned, loaded per language on first use).
