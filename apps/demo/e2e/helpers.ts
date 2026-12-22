@@ -192,17 +192,19 @@ const CABIN_ENTER_WITHIN_PX = 50;
  * own goto (routes, a check on the shelf first); the rest use enterSampleWorld.
  */
 export function enterSampleCabin(page: Page): Promise<void> {
-	return enterCabin(page, SAMPLE_CABIN);
+	return enterCabin(page, SAMPLE_CABIN, { base: "/worlds/sample/" });
 }
 
 /**
- * enterSampleCabin for any cabin on the shelf. `awaitWorld: false` returns
- * once the entry has started, for specs that watch the load itself.
+ * enterSampleCabin for any cabin on the shelf. `base` is the world base the
+ * cabin should load (a wrong cabin then fails here, naming both);
+ * `awaitWorld: false` returns once the entry has started, for specs that
+ * watch the load itself.
  */
 export async function enterCabin(
 	page: Page,
 	cabin: { x: number; y: number },
-	options: { awaitWorld?: boolean } = {},
+	options: { awaitWorld?: boolean; base?: string } = {},
 ): Promise<void> {
 	// On a laggy runner walkToward hands over to click-walking, and its click
 	// toward the cabin lands on the cabin, whose arrival goes in by itself.
@@ -220,11 +222,15 @@ export async function enterCabin(
 	});
 	if (!(await entering())) await holdKeys(page, ["Enter"], 150);
 	if (options.awaitWorld === false) return;
-	await expect
-		.poll(async () => (await getStoreState(page))?.activeWorldBase, {
+	const loaded = expect.poll(
+		async () => (await getStoreState(page))?.activeWorldBase ?? null,
+		{
+			message: `entering the cabin at (${cabin.x}, ${cabin.y})`,
 			timeout: WORLD_LOAD_TIMEOUT_MS,
-		})
-		.not.toBeNull();
+		},
+	);
+	if (options.base) await loaded.toBe(options.base);
+	else await loaded.not.toBeNull();
 	await waitForLoadIdle(page);
 }
 
@@ -315,18 +321,57 @@ export async function clickWalkToward(
 			y: box.y + box.height / 2,
 			scale: 1,
 		};
-		const k = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
-		const clamp = (v: number, lo: number, size: number) =>
-			Math.min(lo + size - 40, Math.max(lo + 40, v));
+		const hop = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
+		const ox = dx * hop * at.scale;
+		const oy = dy * hop * at.scale;
+		// Shortened along the same line, not clamped per axis (which would bend
+		// the walk), to stay CLICK_EDGE_PX inside the canvas, clear of the HUD
+		// overlays along its edges.
+		const t = Math.min(
+			1,
+			fitAlong(
+				at.x,
+				ox,
+				box.x + CLICK_EDGE_PX,
+				box.x + box.width - CLICK_EDGE_PX,
+			),
+			fitAlong(
+				at.y,
+				oy,
+				box.y + CLICK_EDGE_PX,
+				box.y + box.height - CLICK_EDGE_PX,
+			),
+		);
+		// With the player inside that margin (the camera held at the scene's
+		// edge) no point on the line qualifies: click the nearest point that
+		// does, which still leads away from the edge.
+		const inset = (v: number, lo: number, size: number) =>
+			Math.min(lo + size - CLICK_EDGE_PX, Math.max(lo + CLICK_EDGE_PX, v));
 		await page.mouse.click(
-			clamp(at.x + dx * k * at.scale, box.x, box.width),
-			clamp(at.y + dy * k * at.scale, box.y, box.height),
+			t > 0 ? at.x + ox * t : inset(at.x + ox, box.x, box.width),
+			t > 0 ? at.y + oy * t : inset(at.y + oy, box.y, box.height),
 		);
 		await page.waitForTimeout(500);
 	}
 	throw new Error(
 		`clickWalkToward: did not reach (${target.x}, ${target.y}) within ${maxMs}ms`,
 	);
+}
+
+/** Clicks keep this far from the canvas edges, where the HUD overlays sit. */
+const CLICK_EDGE_PX = 80;
+
+/** The largest t in [0, 1] keeping `from + t * offset` within [lo, hi]; 0 when `from` is already outside. */
+function fitAlong(
+	from: number,
+	offset: number,
+	lo: number,
+	hi: number,
+): number {
+	if (from < lo || from > hi) return 0;
+	if (offset > 0) return Math.min(1, (hi - from) / offset);
+	if (offset < 0) return Math.min(1, (lo - from) / offset);
+	return 1;
 }
 
 /** The player's position in page pixels, read off the active scene's camera; undefined when no scene is up. */

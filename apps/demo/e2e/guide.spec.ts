@@ -229,12 +229,7 @@ test("guide NPC: first world only, click to talk, pages, Esc, Enter to reopen", 
 		})
 		.toBeNull();
 	await page.waitForTimeout(1200);
-	await enterCabin(page, { x: 0, y: 480 });
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
-			timeout: scaled(15_000),
-		})
-		.toBe("/worlds/notes/");
+	await enterCabin(page, { x: 0, y: 480 }, { base: "/worlds/notes/" });
 	await page.waitForTimeout(1500);
 	expect((await state(page))?.guideNpc).toBeNull();
 

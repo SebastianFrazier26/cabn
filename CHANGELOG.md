@@ -10,9 +10,11 @@
   `ground-stream` (its own key-burst loop, and its unscaled 60s budget, now
   `scaled(60_000) + WORLD_LOAD_TIMEOUT_MS`), `guide`, `loading-screen`, `markdown-preview`,
   `media`, `monster-reentry`, `pets`, `portal-types`, `showcase`, `world-bounds`.
-- New `enterCabin(page, cabin, { awaitWorld })` is `enterSampleCabin` for any cabin (the notes
-  vault, due south, for `guide` and `showcase`); `awaitWorld: false` returns once the entry
-  starts, for `loading-screen`, which watches the load itself. `SAMPLE_CABIN` is exported.
+- New `enterCabin(page, cabin, { awaitWorld, base })` is `enterSampleCabin` for any cabin (the
+  notes vault, due south, for `guide` and `showcase`). With `base` it waits for that world, so a
+  wrong cabin fails at the entry naming both; `enterSampleCabin` passes `/worlds/sample/`.
+  `awaitWorld: false` returns once the entry starts, for `loading-screen`, which watches the load
+  itself. `SAMPLE_CABIN` is exported.
 - The Esc-at-the-landing walks in `guide` and `loading-screen` use `standWithin` too. Specs that
   enter a second time (`guide`, `portal-types`) first wait for the shelf to clear the last
   world's base, which the helper would otherwise read as the new entry having started.
@@ -23,15 +25,17 @@
   load with the player ~945px out and still walking. It now waits while the player moves (90s
   cap) and fails only when they stop short, saying where, like `map.spec`'s marker walk.
 - `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`,
-  resting within 80px of a spot 70px short of the cabin (the card shows within 170px); a "near
-  enough" stop left the player outside the card's range once in 3.
+  resting 115-155px from the cabin (the card shows within 170px, and a click on the spot stays
+  well outside the cabin's ~60px hit radius); a "near enough" stop left the player outside the
+  card's range once in 3.
 - `standWithin` switches to click-walking from its third try. Under heavy load one key burst
   carries the player ~80px whatever its length, so a window narrower than that never converges
   by keys (seen oscillating 60px from the cabin for the whole budget). Clickable targets pass
   `until` as before.
 - `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
   on screen, read off the active scene's camera, instead of assuming the player is at the canvas
-  centre (the camera stops at the scene's edge).
+  centre (the camera stops at the scene's edge). A hop that would leave the canvas is shortened
+  along its line, keeping clicks 80px inside the edges, clear of the HUD.
 - `world-bounds` restarts the shelf camera's follow after its corner sweep. The sweep stops the
   follow and leaves the camera at the bottom-right corner, so at 1920x1200 the sample cabin was
   off the canvas for the walk that followed and every click-walk fallback went the wrong way

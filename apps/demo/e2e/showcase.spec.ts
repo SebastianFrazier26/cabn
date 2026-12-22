@@ -65,17 +65,18 @@ test("showcase: cabin card on approach, hero site live at spawn", async ({
 
 	// The sample world (north) has no showcase info: no card.
 	// The card shows within CABIN_CARD_RADIUS (170) of a cabin. walkToward
-	// alone can stop up to 120px off on a loaded machine, and a tight window
-	// never converges there (each key burst moves ~80px), so: rest within
-	// 80px of a spot 70px short of the cabin, at most 150px out.
-	await standWithin(page, { x: 0, y: -410 }, 80);
+	// alone can stop up to 120px off on a loaded machine, so rest 115-155px
+	// out. standWithin may click the spot, and a click inside the cabin's
+	// hit radius (~half its sprite, ~60px) would walk in and enter: 135px
+	// keeps clear of it.
+	await standWithin(page, { x: 0, y: -345 }, 20);
 	await expect
 		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
 		.toBe("sample-project");
 	await expect(page.getByTestId("shelf-world-card")).toHaveCount(0);
 
 	// The notes world (south) does.
-	await standWithin(page, { x: 0, y: 410 }, 80);
+	await standWithin(page, { x: 0, y: 345 }, 20);
 	await expect
 		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
 		.toBe("notes-vault");
@@ -86,12 +87,7 @@ test("showcase: cabin card on approach, hero site live at spawn", async ({
 		page.getByRole("button", { name: "cabn on GitHub ↗" }),
 	).toBeVisible();
 
-	await enterCabin(page, { x: 0, y: 480 });
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
-			timeout: scaled(15_000),
-		})
-		.toBe("/worlds/notes/");
+	await enterCabin(page, { x: 0, y: 480 }, { base: "/worlds/notes/" });
 	await expect(page.getByTestId("shelf-world-card")).toHaveCount(0);
 
 	// No movement: the hero's live page is already up.
