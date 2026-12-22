@@ -33,6 +33,8 @@ export type CabnEvents = {
 	"world:return-to-shelf": { shelfUrl: string };
 	/** React (spyglass/orb result click) -> WorldScene: auto-walk the player to this portal. */
 	"tool:walk-to-portal": { portalId: string };
+	/** Go into a tower space (or back out to one): the map's tower markers and folder list, the spyglass at a door. */
+	"tool:enter-space": { spaceId: string };
 	/** React (orb result click, file-search mode) -> FileScene: scroll to and briefly highlight this line. */
 	"tool:jump-to-line": { line: number };
 	/** Hotbar B press -> FileScene: start a selection at the nearest line, or confirm one already in progress. */

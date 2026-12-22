@@ -31,6 +31,7 @@ import type { OwnerSignsApi } from "../systems/ownerSigns.js";
 import type { OwnerGitAction } from "../systems/ownerToolkit.js";
 import type { RunSpeed, RunStatus } from "../systems/runPlayback.js";
 import type { TimeOfDay, TimeOfDayOverride } from "../systems/timeOfDay.js";
+import type { TowerTree } from "../systems/towerSpaces.js";
 import {
 	resolveSkinTimeOfDay,
 	type WorldLayerProvider,
@@ -109,6 +110,10 @@ export interface CabnState {
 	worldMap: WorldMapSummary | null;
 	/** The tower spaces from the root down to the one the player is in (its last entry); null for a world without towers. */
 	spaceTrail: readonly { id: string; label: string }[] | null;
+	/** Every tower space and its clearings, for the folder list, the spyglass at a door and the orb's "in" badge; null without towers. */
+	towerTree: TowerTree | null;
+	/** The tower whose door the player stands at (the spyglass lists what's inside); null elsewhere. */
+	nearTowerId: string | null;
 	mapOpen: boolean;
 	visitedClusterIds: string[];
 	mode: CabnMode;
@@ -281,6 +286,8 @@ export interface GuideNpcSummary {
 export interface CabnActions {
 	setWorldMap(worldMap: WorldMapSummary | null): void;
 	setSpaceTrail(trail: readonly { id: string; label: string }[] | null): void;
+	setTowerTree(tree: TowerTree | null): void;
+	setNearTowerId(id: string | null): void;
 	setMapOpen(open: boolean): void;
 	setVisitedClusterIds(ids: string[]): void;
 	/** Clears world HUD/search metadata on shelf entry without discarding the bag or file buffer. */
@@ -392,6 +399,8 @@ export type CabnStore = CabnState & CabnActions;
 const initialState: CabnState = {
 	worldMap: null,
 	spaceTrail: null,
+	towerTree: null,
+	nearTowerId: null,
 	mapOpen: false,
 	visitedClusterIds: [],
 	mode: "world",
@@ -482,10 +491,14 @@ export function createCabnStore(): StoreApi<CabnStore> {
 			}),
 		setVisitedClusterIds: (visitedClusterIds) => set({ visitedClusterIds }),
 		setSpaceTrail: (spaceTrail) => set({ spaceTrail }),
+		setTowerTree: (towerTree) => set({ towerTree }),
+		setNearTowerId: (nearTowerId) => set({ nearTowerId }),
 		clearWorldContext: () =>
 			set({
 				worldMap: null,
 				spaceTrail: null,
+				towerTree: null,
+				nearTowerId: null,
 				mapOpen: false,
 				visitedClusterIds: [],
 				activeClusterId: null,

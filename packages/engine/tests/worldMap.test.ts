@@ -4,6 +4,7 @@ import { createCabnStore } from "../src/bridge/store.js";
 import {
 	mapClearings,
 	mapProjection,
+	mapTowers,
 	pixelDiscPoints,
 	placeMapLabels,
 	roadMonsters,
@@ -213,5 +214,72 @@ describe("world map lifecycle", () => {
 		expect(store.getState().worldMap).toBeNull();
 		expect(store.getState().activeFileState).toBe(buffer);
 		expect(store.getState().timeOfDayOverride).toBe("night");
+	});
+});
+
+describe("world map towers", () => {
+	const manifest = {
+		meta: { name: "Towered" },
+		clusters: [
+			{
+				id: "root",
+				label: "root",
+				pos: { x: 0, y: 0 },
+				chunk: "chunks/root.json",
+			},
+			{ id: "@tower/lib", label: "lib", pos: { x: 400, y: 0 }, chunk: "" },
+			{ id: "@landing/@tower/x", label: "", pos: { x: 0, y: 900 }, chunk: "" },
+		],
+		paths: [{ from: "root", to: "@tower/lib", kind: "vine" }],
+		portals: [],
+		monsters: [],
+	} as unknown as WorldManifest;
+	const towers = [
+		{
+			id: "@tower/lib",
+			label: "lib",
+			pos: { x: 400, y: 0 },
+			fileCount: 31,
+			portalIds: ["lib/a.ts", "lib/x/b.ts"],
+			monsterIds: ["m1", "m2"],
+		},
+	];
+
+	it("draws plots as towers and the landing as stairs, never as clearings, and still draws their roads", () => {
+		const map = summarizeWorldMap(manifest, new Map(), null, towers);
+		expect(map.clusters.map((c) => c.id)).toEqual(["root"]);
+		expect(map.towers?.map((t) => [t.id, t.fileCount])).toEqual([
+			["@tower/lib", 31],
+		]);
+		expect(map.landing).toEqual({ x: 0, y: 900 });
+		expect(map.paths).toHaveLength(1);
+		// The projection keeps the tower on the map even though it's no clearing.
+		const project = mapProjection(map, 720, 400);
+		expect(project({ x: 400, y: 0 }).x).toBeLessThan(704);
+	});
+
+	it("a world without towers has no towers or landing in its summary", () => {
+		const flat = summarizeWorldMap(
+			{ ...manifest, clusters: manifest.clusters.slice(0, 1), paths: [] },
+			new Map(),
+		);
+		expect(flat.towers).toBeUndefined();
+		expect(flat.landing).toBeUndefined();
+	});
+
+	it("counts a tower's undefeated monsters and its files the selected commit changed", () => {
+		const map = summarizeWorldMap(manifest, new Map(), null, towers);
+		expect(
+			mapTowers(map, ["m2"], new Set(["lib/x/b.ts", "elsewhere.ts"])),
+		).toEqual([
+			{
+				id: "@tower/lib",
+				label: "lib",
+				pos: { x: 400, y: 0 },
+				fileCount: 31,
+				monsters: 1,
+				changed: ["lib/x/b.ts"],
+			},
+		]);
 	});
 });

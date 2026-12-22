@@ -26,8 +26,11 @@ import {
 	spaceManifest,
 	spaceOfCluster,
 	spaceOfPortalId,
+	spacePathLabel,
 	spaceView,
+	towerContents,
 	towerStoreysFor,
+	towerTree,
 } from "../src/systems/towerSpaces.js";
 import {
 	type ArchCluster,
@@ -403,5 +406,51 @@ describe("spaceManifest", () => {
 			expect(ids.has(p.from) && ids.has(p.to)).toBe(true);
 		}
 		expect(spaceManifest(world, cabn.index, "@tower/nope")).toBeNull();
+	});
+});
+
+describe("towerTree and towerContents", () => {
+	const world = worldManifest();
+
+	it("lists every space root first with its clearings, and where each file is", () => {
+		const tree = towerTree(cabn.index, world);
+		expect(tree.spaces[0]?.id).toBe(ROOT_SPACE_ID);
+		expect(tree.spaces[0]?.fileCount).toBe(world.portals.length);
+		expect(tree.spaces.map((s) => s.id)).toEqual(
+			cabn.file.spaces.map((s) => s.id),
+		);
+		const engine = tree.spaces.find((s) => s.id === "@tower/packages/engine");
+		expect(engine?.depth).toBe(2);
+		expect(engine?.parent).toBe("@tower/packages");
+		expect(engine?.clearings[0]?.id).toBe("packages--engine");
+		expect(engine?.clearings[0]?.firstPortalId).not.toBeNull();
+		// Named by folder relative to the tower's own, so two "tests" read apart.
+		expect(engine?.clearings[0]?.label).toBe("./");
+		expect(engine?.clearings.map((c) => c.label)).toContain(
+			"third-party-licenses/",
+		);
+		expect(
+			tree.portalSpace.get("packages/engine/src/systems/archVariant.ts"),
+		).toBe("@tower/packages/engine/src/systems");
+		expect(spacePathLabel(tree, "@tower/packages/engine/src/systems")).toBe(
+			"packages ▸ engine ▸ src ▸ systems",
+		);
+		expect(spacePathLabel(tree, ROOT_SPACE_ID)).toBe("");
+	});
+
+	it("counts portals and monsters into every tower they are inside", () => {
+		const contents = towerContents(cabn.index, world);
+		const packages = contents.get("@tower/packages");
+		expect(packages?.portalIds.length).toBe(
+			cabn.file.towers.find((t) => t.id === "@tower/packages")?.fileCount,
+		);
+		// The arch monster deep inside and the road monster into engine/src
+		// (which shows inside engine) count for packages; the road into
+		// packages stands outside it.
+		expect(packages?.monsterIds.sort()).toEqual(["m-arch", "m-road-deep"]);
+		expect(contents.get("@tower/packages/engine/src")?.monsterIds).toEqual([
+			"m-arch",
+		]);
+		expect(contents.get("@tower/apps")?.monsterIds).toEqual([]);
 	});
 });

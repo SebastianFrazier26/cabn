@@ -1,4 +1,5 @@
 import type { Position, WorldManifest } from "@cabn/world-schema";
+import { isSpaceNode } from "./towerSpaces.js";
 import { type LayerIds, worldPathId } from "./worldLayer.js";
 
 export interface MapMarker {
@@ -11,10 +12,26 @@ export interface MapMarker {
 	clusterId?: string;
 }
 
+/** A tower standing on this page of the world, with what's inside it. */
+export interface MapTowerInput {
+	/** The tower's id, which is also its plot's cluster id. */
+	id: string;
+	label: string;
+	pos: Position;
+	fileCount: number;
+	/** Every portal and monster inside it, nested towers included. */
+	portalIds: readonly string[];
+	monsterIds: readonly string[];
+}
+
 /** Scene-owned coordinates, copied once: React never reads Phaser objects. */
 export interface WorldMapSummary {
 	name: string;
 	clusters: MapMarker[];
+	/** Towers standing on this page (absent for a world without towers). */
+	towers?: MapTowerInput[];
+	/** A tower page's stairwell when it isn't a clearing of its own. */
+	landing?: Position;
 	paths: { from: Position; to: Position; kind: string; layer?: true }[];
 	portals: MapMarker[];
 	monsters: MapMarker[];
@@ -24,7 +41,11 @@ export function summarizeWorldMap(
 	manifest: WorldManifest,
 	portalPositions: ReadonlyMap<string, Position>,
 	layer: LayerIds | null = null,
+	towers: readonly MapTowerInput[] = [],
 ): WorldMapSummary {
+	const landing = manifest.clusters.find(
+		(c) => isSpaceNode(c) && !towers.some((t) => t.id === c.id),
+	);
 	const clusters = new Map(manifest.clusters.map((c) => [c.id, c.pos]));
 	const portalCluster = new Map(
 		manifest.portals.map((p) => [p.id, p.clusterId]),
@@ -35,12 +56,19 @@ export function summarizeWorldMap(
 		isLayer ? { layer: true as const } : {};
 	return {
 		name: manifest.meta.name,
-		clusters: manifest.clusters.map((c) => ({
-			id: c.id,
-			label: c.label,
-			pos: { ...c.pos },
-			...mark(layer?.clusterIds.has(c.id)),
-		})),
+		...(towers.length > 0
+			? { towers: towers.map((t) => ({ ...t, pos: { ...t.pos } })) }
+			: {}),
+		...(landing ? { landing: { ...landing.pos } } : {}),
+		// Plots and the landing are drawn as towers and stairs, not clearings.
+		clusters: manifest.clusters
+			.filter((c) => !isSpaceNode(c))
+			.map((c) => ({
+				id: c.id,
+				label: c.label,
+				pos: { ...c.pos },
+				...mark(layer?.clusterIds.has(c.id)),
+			})),
 		paths: manifest.paths.flatMap((p) => {
 			const from = clusters.get(p.from);
 			const to = clusters.get(p.to);
@@ -101,9 +129,12 @@ export function mapProjection(
 	width: number,
 	height: number,
 ) {
-	const points = [...map.clusters, ...map.portals, ...map.monsters].map(
-		(m) => m.pos,
-	);
+	const points = [
+		...map.clusters,
+		...(map.towers ?? []),
+		...map.portals,
+		...map.monsters,
+	].map((m) => m.pos);
 	const minX = Math.min(0, ...points.map((p) => p.x)) - 100;
 	const minY = Math.min(0, ...points.map((p) => p.y)) - 100;
 	const maxX = Math.max(0, ...points.map((p) => p.x)) + 100;
@@ -170,6 +201,34 @@ export function mapClearings(
 		if (c) c.monsters++;
 	}
 	return [...byId.values()];
+}
+
+export interface MapTower {
+	id: string;
+	label: string;
+	pos: Position;
+	fileCount: number;
+	/** Undefeated monsters anywhere inside. */
+	monsters: number;
+	/** Portals inside the selected commit changed. */
+	changed: string[];
+}
+
+/** Tower markers: never merged with clearings (a tower is a door, not a pile of files), and counted over everything inside. */
+export function mapTowers(
+	map: WorldMapSummary,
+	defeated: readonly string[] = [],
+	changed: ReadonlySet<string> = new Set(),
+): MapTower[] {
+	const gone = new Set(defeated);
+	return (map.towers ?? []).map((t) => ({
+		id: t.id,
+		label: t.label,
+		pos: t.pos,
+		fileCount: t.fileCount,
+		monsters: t.monsterIds.filter((id) => !gone.has(id)).length,
+		changed: t.portalIds.filter((id) => changed.has(id)),
+	}));
 }
 
 /** Monsters on roads, which belong to no clearing and keep their own marker. */
