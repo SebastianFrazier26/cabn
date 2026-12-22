@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 7: on for every world, and written down
+
+- **Towers are on wherever worlds are built**: `cabn build`, `cabn serve`, the backend and
+  universes converted in the browser all write `towers.json` by default (it has been the
+  converter's default since part 1); `ConvertOptions.towers: "off"` and cabn.json's
+  `"towers": { "auto": false }` are the ways out. The demo's own two worlds are too small for any.
+- **Docs**: a "Towers" section in `docs/USER_GUIDE.md` (going in and out, the map, spyglass and
+  orb, saves), towers in the shadow realm, the `towers` block in the `cabn.json` reference
+  (README) and the user guide's author section, and one of Wren's tips ("Big folders stand as
+  towers..."), which the loading screen rotates too.
+
 ## 2026-12-22 — Towers in the upside-down world
 
 - **A world layer inside a tower recolours the floor and leaves the hall standing** (owner ruling
