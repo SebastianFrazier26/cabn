@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // Opt-in smoke test for the M10 stream-bake fixes at a scale no fixture in
@@ -25,7 +26,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const REPO = join(here, "..", "..", "..");
 const CLI = join(REPO, "packages", "cli", "dist", "main.js");
 
-const PORT = Number(process.env.CABN_LARGE_WORLD_PORT ?? 5539);
+const PORT = workerPort(Number(process.env.CABN_LARGE_WORLD_PORT ?? 5539));
 /** Default generous enough for a cold `cabn serve` conversion plus a real browser boot; CABN_LARGE_WORLD_MAX_MS overrides it for a slower machine. */
 const MAX_ENTER_MS = Number(process.env.CABN_LARGE_WORLD_MAX_MS ?? 6000);
 /** Chrome's own Long Tasks API threshold is 50ms; this test's bar is looser (200ms) — it's watching for the chunk-at-a-time streaming budget actually being respected while walking, not chasing every sub-frame hitch. */

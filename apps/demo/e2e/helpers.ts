@@ -78,6 +78,9 @@ export function holdKey(page: Page, key: string, ms = 150): Promise<void> {
 	return holdKeys(page, [key], ms);
 }
 
+/** Stops a walk early, checked before every step. */
+type WalkUntil = () => Promise<boolean>;
+
 /**
  * Steers toward `target` in short key-bursts, re-reading position after each
  * and re-choosing which arrow keys to press. Movement speed is constant (see
@@ -91,7 +94,7 @@ export async function walkToward(
 	page: Page,
 	target: { x: number; y: number },
 	withinPx: number,
-	options: { maxMs?: number; burstMs?: number } = {},
+	options: { maxMs?: number; burstMs?: number; until?: WalkUntil } = {},
 ): Promise<void> {
 	const maxMs = scaled(options.maxMs ?? 60_000);
 	const maxBurstMs = options.burstMs ?? 100;
@@ -103,6 +106,7 @@ export async function walkToward(
 	const deadline = Date.now() + maxMs;
 
 	while (Date.now() < deadline) {
+		if (await options.until?.()) return;
 		const pos = (await getStoreState(page))?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
@@ -144,6 +148,7 @@ export async function walkToward(
 			if (dist <= CLICK_HANDOVER_MIN_PX) return;
 			return clickWalkToward(page, target, withinPx, {
 				maxMs: options.maxMs ?? 60_000,
+				...(options.until ? { until: options.until } : {}),
 			});
 		}
 	}
@@ -173,15 +178,102 @@ export async function enterSampleWorld(
 	await page.goto(options.query ? `/?e2e=1&${options.query}` : "/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKeys(page, ["Enter"], 150);
-	await expect
-		.poll(async () => (await getStoreState(page))?.activeWorldBase, {
-			timeout: WORLD_LOAD_TIMEOUT_MS,
-		})
-		.not.toBeNull();
-	await waitForLoadIdle(page);
+	await enterSampleCabin(page);
 	await page.waitForTimeout(settleMs);
+}
+
+/** The sample-project cabin on the shelf, and ShelfScene's CABIN_ENTER_RADIUS (70) less a margin. */
+export const SAMPLE_CABIN = { x: 0, y: -480 };
+const CABIN_ENTER_WITHIN_PX = 50;
+
+/**
+ * From the shelf, into the sample-project cabin: stands still within Enter's
+ * reach, presses Enter and waits out the world load. For specs that do their
+ * own goto (routes, a check on the shelf first); the rest use enterSampleWorld.
+ */
+export function enterSampleCabin(page: Page): Promise<void> {
+	return enterCabin(page, SAMPLE_CABIN, { base: "/worlds/sample/" });
+}
+
+/**
+ * enterSampleCabin for any cabin on the shelf. `base` is the world base the
+ * cabin should load (a wrong cabin then fails here, naming both);
+ * `awaitWorld: false` returns once the entry has started, for specs that
+ * watch the load itself.
+ */
+export async function enterCabin(
+	page: Page,
+	cabin: { x: number; y: number },
+	options: { awaitWorld?: boolean; base?: string } = {},
+): Promise<void> {
+	// On a laggy runner walkToward hands over to click-walking, and its click
+	// toward the cabin lands on the cabin, whose arrival goes in by itself.
+	// Walking on after that would steer the world's player to the shelf's
+	// coordinates, so the walk stops the moment the entry starts.
+	const entering = async () => {
+		const s = await getStoreState(page);
+		return s?.activeWorldBase != null || s?.loading?.active === true;
+	};
+	// The shelf's own load holds the loading flag too; past it, the flag means
+	// the entry.
+	await waitForLoadIdle(page);
+	await standWithin(page, cabin, CABIN_ENTER_WITHIN_PX, {
+		until: entering,
+	});
+	if (!(await entering())) await holdKeys(page, ["Enter"], 150);
+	if (options.awaitWorld === false) return;
+	const loaded = expect.poll(
+		async () => (await getStoreState(page))?.activeWorldBase ?? null,
+		{
+			message: `entering the cabin at (${cabin.x}, ${cabin.y})`,
+			timeout: WORLD_LOAD_TIMEOUT_MS,
+		},
+	);
+	if (options.base) await loaded.toBe(options.base);
+	else await loaded.not.toBeNull();
+	await waitForLoadIdle(page);
+}
+
+/**
+ * Brings the player to rest within `radiusPx` of `target`, for a key that acts
+ * on where the player stands (Enter at a door, Esc at a landing). walkToward
+ * alone doesn't promise that: on a slow runner it hands back "near enough"
+ * (up to CLICK_HANDOVER_MIN_PX away) after repeated overshoot, and a
+ * click-walk or summoned walk still under way keeps carrying the player off
+ * after it returns. So: wait for the player to stop, check, and walk again
+ * with shorter bursts until they stop inside the radius.
+ */
+export async function standWithin(
+	page: Page,
+	target: { x: number; y: number },
+	radiusPx: number,
+	options: { maxMs?: number; until?: WalkUntil } = {},
+): Promise<{ x: number; y: number } | undefined> {
+	const deadline = Date.now() + scaled(options.maxMs ?? 90_000);
+	let burstMs = 100;
+	let attempts = 0;
+	let pos: { x: number; y: number } | undefined;
+	const until = options.until ? { until: options.until } : {};
+	while (Date.now() < deadline) {
+		if (await options.until?.()) return pos;
+		await waitUntilStill(page);
+		pos = (await getStoreState(page))?.playerPos;
+		if (pos && Math.hypot(target.x - pos.x, target.y - pos.y) <= radiusPx)
+			return pos;
+		// Under heavy load one key burst carries the player ~80px whatever its
+		// length (the hold lasts as long as the CDP round trip), so a window
+		// narrower than that never converges by keys; seen oscillating for the
+		// whole budget 60px from a cabin. From the third try, click the spot
+		// instead: the click-walker stops on arrival. A target that is itself
+		// clickable needs `until`, as for the keyboard walk's handover.
+		if (++attempts >= 3)
+			await clickWalkToward(page, target, radiusPx / 2, until);
+		else await walkToward(page, target, radiusPx / 2, { burstMs, ...until });
+		burstMs = Math.max(30, burstMs / 2);
+	}
+	throw new Error(
+		`standWithin: never came to rest within ${radiusPx}px of (${target.x}, ${target.y}); last ${JSON.stringify(pos)}`,
+	);
 }
 
 /**
@@ -190,13 +282,13 @@ export async function enterSampleWorld(
  * game's own click-walker steer and stop on arrival (it never overshoots), so
  * it still works when software GL renders ~5fps and a held key keeps carrying
  * the player past the target for several polls before the test can react.
- * The camera follows the player, so the canvas centre is (about) the player.
+ * Clicks are placed from the player's on-screen position (playerOnScreen).
  */
 export async function clickWalkToward(
 	page: Page,
 	target: { x: number; y: number },
 	withinPx: number,
-	options: { maxMs?: number } = {},
+	options: { maxMs?: number; until?: WalkUntil } = {},
 ): Promise<void> {
 	const maxMs = scaled(options.maxMs ?? 60_000);
 	await waitForLoadIdle(page);
@@ -208,6 +300,7 @@ export async function clickWalkToward(
 
 	let last: { x: number; y: number } | undefined;
 	while (Date.now() < deadline) {
+		if (await options.until?.()) return;
 		const pos = (await getStoreState(page))?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
@@ -221,16 +314,100 @@ export async function clickWalkToward(
 			await page.waitForTimeout(500);
 			continue;
 		}
-		const k = dist > reach ? reach / dist : 1;
+		// The player is not always at the canvas centre: the camera stops at
+		// the scene's edge, and a spec may have parked it (world-bounds).
+		const at = (await playerOnScreen(page, box)) ?? {
+			x: box.x + box.width / 2,
+			y: box.y + box.height / 2,
+			scale: 1,
+		};
+		const hop = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
+		const ox = dx * hop * at.scale;
+		const oy = dy * hop * at.scale;
+		// Shortened along the same line, not clamped per axis (which would bend
+		// the walk), to stay CLICK_EDGE_PX inside the canvas, clear of the HUD
+		// overlays along its edges.
+		const t = Math.min(
+			1,
+			fitAlong(
+				at.x,
+				ox,
+				box.x + CLICK_EDGE_PX,
+				box.x + box.width - CLICK_EDGE_PX,
+			),
+			fitAlong(
+				at.y,
+				oy,
+				box.y + CLICK_EDGE_PX,
+				box.y + box.height - CLICK_EDGE_PX,
+			),
+		);
+		// With the player inside that margin (the camera held at the scene's
+		// edge) no point on the line qualifies: click the nearest point that
+		// does, which still leads away from the edge.
+		const inset = (v: number, lo: number, size: number) =>
+			Math.min(lo + size - CLICK_EDGE_PX, Math.max(lo + CLICK_EDGE_PX, v));
 		await page.mouse.click(
-			box.x + box.width / 2 + dx * k,
-			box.y + box.height / 2 + dy * k,
+			t > 0 ? at.x + ox * t : inset(at.x + ox, box.x, box.width),
+			t > 0 ? at.y + oy * t : inset(at.y + oy, box.y, box.height),
 		);
 		await page.waitForTimeout(500);
 	}
 	throw new Error(
 		`clickWalkToward: did not reach (${target.x}, ${target.y}) within ${maxMs}ms`,
 	);
+}
+
+/** Clicks keep this far from the canvas edges, where the HUD overlays sit. */
+const CLICK_EDGE_PX = 80;
+
+/** The largest t in [0, 1] keeping `from + t * offset` within [lo, hi]; 0 when `from` is already outside. */
+function fitAlong(
+	from: number,
+	offset: number,
+	lo: number,
+	hi: number,
+): number {
+	if (from < lo || from > hi) return 0;
+	if (offset > 0) return Math.min(1, (hi - from) / offset);
+	if (offset < 0) return Math.min(1, (lo - from) / offset);
+	return 1;
+}
+
+/** The player's position in page pixels, read off the active scene's camera; undefined when no scene is up. */
+async function playerOnScreen(
+	page: Page,
+	box: { x: number; y: number; width: number; height: number },
+): Promise<{ x: number; y: number; scale: number } | undefined> {
+	const view = await page.evaluate(() => {
+		type View = { x: number; y: number; width: number; height: number };
+		const game = (
+			window as unknown as {
+				__cabnGame?: {
+					scene: {
+						getScenes(active: boolean): {
+							sys: { settings: { key: string } };
+							cameras: { main: { worldView: View } };
+						}[];
+					};
+				};
+			}
+		).__cabnGame;
+		const scene = game?.scene
+			.getScenes(true)
+			.find((s) => ["world", "shelf"].includes(s.sys.settings.key));
+		if (!scene) return undefined;
+		const { x, y, width, height } = scene.cameras.main.worldView;
+		return { x, y, width, height };
+	});
+	const pos = (await getStoreState(page))?.playerPos;
+	if (!view || !pos || view.width <= 0) return undefined;
+	const scale = box.width / view.width;
+	return {
+		x: box.x + (pos.x - view.x) * scale,
+		y: box.y + (pos.y - view.y) * scale,
+		scale,
+	};
 }
 
 /** Resolves once the player's position is unchanged across `settleMs`; a fixed sleep can't know how far a slow runner got. */

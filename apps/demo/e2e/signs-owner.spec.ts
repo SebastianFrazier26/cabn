@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // Owner mode end to end, against a real `cabn serve` of a temp copy of the
@@ -27,7 +28,7 @@ const FIXTURE = join(
 );
 const SHOTS_DIR = join(REPO, "assets", "generated", "review", "signs");
 const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
-const PORT = Number(process.env.CABN_OWNER_E2E_PORT ?? 5042);
+const PORT = workerPort(Number(process.env.CABN_OWNER_E2E_PORT ?? 5042));
 
 let dir: string;
 let serve: ChildProcess | undefined;

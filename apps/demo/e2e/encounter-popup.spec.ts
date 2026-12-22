@@ -3,7 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, WORLD_LOAD_TIMEOUT_MS, walkToward } from "./helpers";
+import {
+	enterSampleCabin,
+	holdKey,
+	scaled,
+	WORLD_LOAD_TIMEOUT_MS,
+} from "./helpers";
 
 // The file view's monster encounter popup (react/EncounterBanner.tsx): it
 // used to auto-advance into the quill on a fixed 1.4s timer regardless of
@@ -64,8 +69,7 @@ async function enterSampleFile(page: Page) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(
 			async () =>

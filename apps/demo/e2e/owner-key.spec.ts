@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import * as git from "isomorphic-git";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // The one owner key (O) end to end, against a real `cabn serve --owner` of a
@@ -31,9 +32,11 @@ const FIXTURE = join(
 );
 const SHOTS_DIR = join(REPO, "assets", "generated", "review", "owner-key");
 const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
-const PORT = Number(
-	process.env.CABN_OWNER_KEY_E2E_PORT ??
-		Number(process.env.CABN_OWNER_E2E_PORT ?? 5042) + 3,
+const PORT = workerPort(
+	Number(
+		process.env.CABN_OWNER_KEY_E2E_PORT ??
+			Number(process.env.CABN_OWNER_E2E_PORT ?? 5042) + 3,
+	),
 );
 const AUTHOR = { name: "Wren Hollow", email: "wren@lantern-garden.invalid" };
 

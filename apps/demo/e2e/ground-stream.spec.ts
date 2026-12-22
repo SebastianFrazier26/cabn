@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { expect, test } from "./cspGuard";
-import { holdKeys, scaled } from "./helpers";
+import {
+	enterSampleCabin,
+	holdKeys,
+	scaled,
+	WORLD_LOAD_TIMEOUT_MS,
+} from "./helpers";
 
 // M10 stream-bake: with the ground field/cluster ground now baked around the
 // camera instead of over the whole world up front (see
@@ -373,7 +378,7 @@ function pixelDistance(
 test("walking to a far corner never shows unbaked ground at the leading screen edge", async ({
 	page,
 }) => {
-	test.setTimeout(60_000);
+	test.setTimeout(scaled(60_000) + WORLD_LOAD_TIMEOUT_MS);
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await page.goto("/?e2e=1");
 	await page.locator("canvas").first().waitFor({ state: "visible" });
@@ -382,25 +387,7 @@ test("walking to a far corner never shows unbaked ground at the leading screen e
 
 	// Into the world (same cabin the perf harness and world-bounds.spec both
 	// use — see apps/demo/scripts/perf-measure.mjs's CABIN_POS.world0).
-	const target = { x: 0, y: -480 };
-	const deadline = Date.now() + 20_000;
-	while (Date.now() < deadline) {
-		const pos = (await state(page))?.playerPos;
-		if (!pos) break;
-		const dx = target.x - pos.x;
-		const dy = target.y - pos.y;
-		if (Math.hypot(dx, dy) <= 50) break;
-		const keys: string[] = [];
-		if (Math.abs(dx) > 4) keys.push(dx > 0 ? "ArrowRight" : "ArrowLeft");
-		if (Math.abs(dy) > 4) keys.push(dy > 0 ? "ArrowDown" : "ArrowUp");
-		await holdKeys(page, keys, 150);
-	}
-	await holdKeys(page, ["Enter"], 150);
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase ?? null, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(500);
 	await setDay(page);
 

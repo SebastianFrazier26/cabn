@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // 2026-09-29: re-entering a file whose saved edit moved code used to put its
 // monsters back on their build-time lines (the live-edit anchors only last a
@@ -49,13 +49,7 @@ async function openWorld(page: Page) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await state(page))?.activeWorldBase, {
-			timeout: scaled(10_000),
-		})
-		.not.toBeNull();
+	await enterSampleCabin(page);
 	await page.waitForTimeout(1500);
 }
 

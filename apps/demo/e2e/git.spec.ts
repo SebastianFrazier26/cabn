@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { holdKey, scaled, walkToward } from "./helpers";
+import { enterSampleCabin, holdKey, scaled, standWithin } from "./helpers";
 
 // The git multiverse end to end, against the sample world's generated
 // history (scripts/gen-git-fixture.mjs): the rift by the bonfire opens the
@@ -106,8 +106,7 @@ async function enterSampleWorld(page: Page, errors: string[]) {
 	await page.goto("/?e2e=1");
 	await expect(page.locator("canvas").first()).toBeVisible();
 	await page.waitForTimeout(1500);
-	await walkToward(page, { x: 0, y: -480 }, 50);
-	await holdKey(page, "Enter");
+	await enterSampleCabin(page);
 	await expect
 		.poll(async () => (await state(page))?.riftPos ?? null, {
 			timeout: scaled(20_000),
@@ -119,7 +118,10 @@ async function enterSampleWorld(page: Page, errors: string[]) {
 async function openRift(page: Page, shotName?: string) {
 	const rift = (await state(page))?.riftPos;
 	if (!rift) throw new Error("no rift");
-	await walkToward(page, rift, 36);
+	// Enter acts within the rift's 60px reach, and the rift is clickable: a
+	// click-walk handover onto it opens the picker by itself.
+	const picker = page.getByTestId("universe-picker");
+	await standWithin(page, rift, 36, { until: () => picker.isVisible() });
 	if (shotName) {
 		await page.waitForTimeout(600);
 		await shoot(page, `${shotName}-day`);
@@ -127,8 +129,8 @@ async function openRift(page: Page, shotName?: string) {
 		await shoot(page, `${shotName}-night`);
 		await setTimeOfDay(page, "day");
 	}
-	await holdKey(page, "Enter");
-	await expect(page.getByTestId("universe-picker")).toBeVisible();
+	if (!(await picker.isVisible())) await holdKey(page, "Enter");
+	await expect(picker).toBeVisible();
 }
 
 test("git: the rift switches universes and back; releases render safely", async ({
