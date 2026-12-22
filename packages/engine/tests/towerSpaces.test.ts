@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { ThroughRoad } from "../src/systems/portalRing.js";
 import {
 	breadcrumb,
+	doorTo,
 	indexTowerSpaces,
 	insideTotals,
 	placeRoad,
@@ -99,7 +100,7 @@ describe("cabn's spaces", () => {
 	it("routes up to the common space, then down", () => {
 		expect(route(index, ROOT_SPACE_ID, ROOT_SPACE_ID)).toEqual([]);
 		expect(
-			route(index, ROOT_SPACE_ID, "@tower/packages/engine/src").map(
+			route(index, ROOT_SPACE_ID, "@tower/packages/engine/src")?.map(
 				(s) => `${s.kind} ${s.door}`,
 			),
 		).toEqual([
@@ -112,7 +113,7 @@ describe("cabn's spaces", () => {
 				index,
 				"@tower/packages/engine/src/systems",
 				"@tower/packages/cli/tests",
-			).map((s) => `${s.kind} ${s.from} -> ${s.to}`),
+			)?.map((s) => `${s.kind} ${s.from} -> ${s.to}`),
 		).toEqual([
 			"exit @tower/packages/engine/src/systems -> @tower/packages/engine/src",
 			"exit @tower/packages/engine/src -> @tower/packages/engine",
@@ -120,6 +121,39 @@ describe("cabn's spaces", () => {
 			"enter @tower/packages -> @tower/packages/cli",
 			"enter @tower/packages/cli -> @tower/packages/cli/tests",
 		]);
+	});
+
+	it("returns null for a route to or from a space the world doesn't have", () => {
+		expect(route(index, ROOT_SPACE_ID, "@tower/nope")).toBeNull();
+		expect(route(index, "@tower/nope", ROOT_SPACE_ID)).toBeNull();
+		expect(route(index, "@tower/nope", "@tower/nope")).toBeNull();
+	});
+
+	it("finds the door into a space from any space above it", () => {
+		expect(doorTo(index, ROOT_SPACE_ID, "@tower/packages/engine/src")).toBe(
+			"@tower/packages",
+		);
+		expect(doorTo(index, "@tower/packages", "@tower/packages/engine/src")).toBe(
+			"@tower/packages/engine",
+		);
+		expect(doorTo(index, "@tower/packages", "@tower/packages")).toBeNull();
+		expect(doorTo(index, "@tower/apps", "@tower/packages/engine")).toBeNull();
+		expect(doorTo(index, ROOT_SPACE_ID, "@tower/nope")).toBeNull();
+	});
+
+	it("keeps every cluster when the hub is not among those passed", () => {
+		const view = spaceView(
+			index,
+			clusters.filter((c) => c.id !== "packages--engine--src"),
+			"@tower/packages/engine/src",
+		);
+		const inSpace = index.spaces
+			.get("@tower/packages/engine/src")
+			?.clusters.filter((c) => c.id !== "packages--engine--src")
+			.map((c) => c.id)
+			.sort();
+		expect(view?.clusters.map((c) => c.id).sort()).toEqual(inSpace);
+		expect(view?.centreId).toBe("packages--engine--src");
 	});
 
 	it("moves a road into a tower to that tower's door", () => {

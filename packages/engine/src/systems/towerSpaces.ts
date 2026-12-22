@@ -82,14 +82,20 @@ export type RouteStep =
 	| { kind: "exit"; from: string; to: string; door: string }
 	| { kind: "enter"; from: string; to: string; door: string };
 
-/** The doors between two spaces: up to their nearest common space, then down. Empty when they are the same space. */
+/**
+ * The doors between two spaces: up to their nearest common space, then
+ * down. Empty when they are the same space; null when either is not a space
+ * of this world, so a caller can't mistake "no such place" for "already
+ * there".
+ */
 export function route(
 	index: TowerSpaces,
 	from: string,
 	to: string,
-): RouteStep[] {
+): RouteStep[] | null {
 	const up = spaceChain(index, from);
 	const down = spaceChain(index, to);
+	if (up[0] !== ROOT_SPACE_ID || down[0] !== ROOT_SPACE_ID) return null;
 	let common = 0;
 	while (
 		common < up.length &&
@@ -139,9 +145,12 @@ export function spaceView(
 	}
 	const hub = space.hub;
 	if (hub !== null) {
+		// -1 (a hub missing from `clusters`) would splice off the last one.
 		const i = placed.findIndex((c) => c.id === hub);
-		const [hubCluster] = placed.splice(i, 1);
-		if (hubCluster) placed.unshift(hubCluster);
+		if (i > 0) {
+			const [hubCluster] = placed.splice(i, 1);
+			if (hubCluster) placed.unshift(hubCluster);
+		}
 	}
 	const landing = space.nodes.find((n) => n.kind === "landing");
 	return {
