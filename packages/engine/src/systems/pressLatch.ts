@@ -27,3 +27,17 @@ export class PressLatch {
 		return was;
 	}
 }
+
+/**
+ * This frame's presses, every latch consumed whether or not the scene acts
+ * on them: a press made while an overlay owned the keys is dropped here
+ * rather than firing once the overlay closes.
+ */
+export function consumeAll<K extends string>(
+	latches: Record<K, PressLatch>,
+): Record<K, boolean> {
+	const pressed = {} as Record<K, boolean>;
+	for (const k of Object.keys(latches) as K[])
+		pressed[k] = latches[k].consume();
+	return pressed;
+}

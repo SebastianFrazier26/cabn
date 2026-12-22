@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { PressLatch } from "../src/systems/pressLatch.js";
+import { consumeAll, PressLatch } from "../src/systems/pressLatch.js";
 
 describe("PressLatch", () => {
 	it("reports a press once, even when the key-up came before the read", () => {
@@ -29,5 +29,27 @@ describe("PressLatch", () => {
 		key.emit("down");
 		expect(latch.consume()).toBe(true);
 		expect(latch.consume()).toBe(false);
+	});
+});
+
+describe("consumeAll", () => {
+	it("reports each latch's press for this frame, tap or not", () => {
+		const space = new EventEmitter();
+		const esc = new EventEmitter();
+		const latches = {
+			space: new PressLatch(space as never),
+			esc: new PressLatch(esc as never),
+		};
+		esc.emit("down");
+		esc.emit("up");
+		expect(consumeAll(latches)).toEqual({ space: false, esc: true });
+	});
+
+	it("drops a press that a frame read but didn't act on", () => {
+		const esc = new EventEmitter();
+		const latches = { esc: new PressLatch(esc as never) };
+		esc.emit("down");
+		consumeAll(latches);
+		expect(consumeAll(latches)).toEqual({ esc: false });
 	});
 });

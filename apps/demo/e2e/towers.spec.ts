@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { scaled, standWithin, waitForLoadIdle } from "./helpers";
+import { scaled, standWithin, tapInOnePass, waitForLoadIdle } from "./helpers";
 import { workerPort } from "./ports";
 
 // Folders as towers (docs/superpowers/specs/2026-12-22-cabn-towers.md), on a
@@ -185,6 +185,10 @@ async function waitInSpace(page: Page, space: string): Promise<TowerSnapshot> {
  * A walk to a door or the landing may hand over to click-walking on a laggy
  * runner, and a click on either goes through it by itself: stop walking once
  * the space starts to change, and leave the key unpressed.
+ *
+ * The key is tapped in one pass of Phaser's key queue (tapInOnePass).
+ * 2026-12-22: a plain press of Esc at the landing was dropped on Chrome for
+ * Testing, every run.
  */
 async function standThenPress(
 	page: Page,
@@ -198,7 +202,7 @@ async function standThenPress(
 		return !s.ready || s.space !== from;
 	};
 	await standWithin(page, target, radiusPx, { until: travelling });
-	if (!(await travelling())) await page.keyboard.press(key);
+	if (!(await travelling())) await tapInOnePass(page, key);
 }
 
 /**

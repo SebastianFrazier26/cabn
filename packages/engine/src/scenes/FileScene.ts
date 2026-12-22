@@ -80,7 +80,9 @@ import {
 	lineWindowsEqual,
 } from "../systems/lineWindow.js";
 import { perfMark } from "../systems/perfMarks.js";
+import { consumeAll, PressLatch } from "../systems/pressLatch.js";
 import { prefersReducedMotion } from "../systems/reducedMotion.js";
+import { type RunKey, runKeysBlocked } from "../systems/runKeys.js";
 import {
 	createIdleRunPlaybackState,
 	currentStep,
@@ -305,18 +307,12 @@ export class FileScene extends Phaser.Scene {
 	private monsterTooltipText!: Phaser.GameObjects.Text;
 
 	private keys!: {
-		esc: Phaser.Input.Keyboard.Key;
+		esc: PressLatch;
 	};
 	private pointerInput!: PointerInputHandle;
 	/** Set once exitToWorld() runs — see its comment. */
 	private exiting = false;
-	private runKeys!: {
-		space: Phaser.Input.Keyboard.Key;
-		n: Phaser.Input.Keyboard.Key;
-		one: Phaser.Input.Keyboard.Key;
-		two: Phaser.Input.Keyboard.Key;
-		four: Phaser.Input.Keyboard.Key;
-	};
+	private runKeys!: Record<RunKey, PressLatch>;
 
 	constructor() {
 		super({ key: "file", active: false });
@@ -927,15 +923,15 @@ export class FileScene extends Phaser.Scene {
 		if (!kb) throw new Error("FileScene requires keyboard input");
 		// Only read while the caret isn't writing (an encounter banner, a run):
 		// the rest of the time keyboardFocusGate has Phaser's keyboard off.
-		this.keys = {
-			esc: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC),
-		};
+		const latch = (code: number) => new PressLatch(kb.addKey(code));
+		const codes = Phaser.Input.Keyboard.KeyCodes;
+		this.keys = { esc: latch(codes.ESC) };
 		this.runKeys = {
-			space: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
-			n: kb.addKey(Phaser.Input.Keyboard.KeyCodes.N),
-			one: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
-			two: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
-			four: kb.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR),
+			space: latch(codes.SPACE),
+			n: latch(codes.N),
+			one: latch(codes.ONE),
+			two: latch(codes.TWO),
+			four: latch(codes.FOUR),
 		};
 		this.pointerInput = attachPointerInput(this, {
 			interactables: () => this.clickInteractables(),
@@ -1385,6 +1381,7 @@ export class FileScene extends Phaser.Scene {
 	}
 
 	update(_time: number, delta: number): void {
+		const pressed = consumeAll({ ...this.runKeys, esc: this.keys.esc });
 		const mode = this.store.getState().mode;
 		this.syncCaretFocus(mode);
 		if (this.exiting) return;
@@ -1398,7 +1395,7 @@ export class FileScene extends Phaser.Scene {
 			return;
 		}
 		if (mode === "run") {
-			this.updateRun(delta);
+			this.updateRun(delta, pressed);
 			return;
 		}
 		this.handleMonsterApproach();
@@ -1574,7 +1571,10 @@ export class FileScene extends Phaser.Scene {
 		this.shrugMonster(blocker);
 	}
 
-	private updateRun(delta: number): void {
+	private updateRun(
+		delta: number,
+		pressed: Record<RunKey | "esc", boolean>,
+	): void {
 		if (!this.runState) return;
 		const before = currentStep(this.runState)?.line;
 		this.runState = runPlaybackReducer(this.runState, {
@@ -1584,19 +1584,18 @@ export class FileScene extends Phaser.Scene {
 		const after = currentStep(this.runState);
 		if (after && after.line !== before) this.onRunLineArrived(after.line);
 
-		if (Phaser.Input.Keyboard.JustDown(this.runKeys.space)) {
-			this.runState = runPlaybackReducer(this.runState, {
-				type: this.runState.status === "playing" ? "PAUSE" : "PLAY",
-			});
+		if (!runKeysBlocked(this.store.getState())) {
+			if (pressed.space) {
+				this.runState = runPlaybackReducer(this.runState, {
+					type: this.runState.status === "playing" ? "PAUSE" : "PLAY",
+				});
+			}
+			if (pressed.n) this.dispatchRunStep();
+			if (pressed.one) this.dispatchRunSpeed(1);
+			if (pressed.two) this.dispatchRunSpeed(2);
+			if (pressed.four) this.dispatchRunSpeed(4);
+			if (pressed.esc) this.onRunStop();
 		}
-		if (Phaser.Input.Keyboard.JustDown(this.runKeys.n)) this.dispatchRunStep();
-		if (Phaser.Input.Keyboard.JustDown(this.runKeys.one))
-			this.dispatchRunSpeed(1);
-		if (Phaser.Input.Keyboard.JustDown(this.runKeys.two))
-			this.dispatchRunSpeed(2);
-		if (Phaser.Input.Keyboard.JustDown(this.runKeys.four))
-			this.dispatchRunSpeed(4);
-		if (Phaser.Input.Keyboard.JustDown(this.keys.esc)) this.onRunStop();
 
 		this.store.getState().setRun(this.buildRunSnapshot());
 	}

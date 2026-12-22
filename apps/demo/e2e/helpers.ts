@@ -78,6 +78,33 @@ export function holdKey(page: Page, key: string, ms = 150): Promise<void> {
 	return holdKeys(page, [key], ms);
 }
 
+const TAP_KEY_CODES: Record<string, number> = {
+	Enter: 13,
+	Escape: 27,
+	" ": 32,
+};
+
+/**
+ * Down and up in one task, not page.keyboard.press: both land in one pass of
+ * Phaser's key queue, the quick tap a slow frame makes of a real press, which
+ * Keyboard.JustDown reads as no press at all. Phaser keys on keyCode, which
+ * KeyboardEventInit can't set. `key` is Enter, Escape, " ", or one letter or
+ * digit.
+ */
+export function tapInOnePass(page: Page, key: string): Promise<void> {
+	const keyCode = TAP_KEY_CODES[key] ?? key.toUpperCase().charCodeAt(0);
+	return page.evaluate(
+		([k, code]) => {
+			for (const type of ["keydown", "keyup"]) {
+				const e = new KeyboardEvent(type, { key: k as string, bubbles: true });
+				Object.defineProperty(e, "keyCode", { value: code });
+				window.dispatchEvent(e);
+			}
+		},
+		[key, keyCode] as const,
+	);
+}
+
 /** Stops a walk early, checked before every step. */
 type WalkUntil = () => Promise<boolean>;
 

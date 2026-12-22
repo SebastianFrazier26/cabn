@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-22 — Esc and a run's keys no longer drop a quick tap
+
+- **Esc at the landing takes you back out every time.** The world read Esc with Phaser's
+  `Keyboard.JustDown`, which a key-up in the same pass of the key queue clears, so a quick tap
+  (or any press on a slow frame) read as no press at all and you stayed in the tower; on Chrome
+  for Testing that happened every run, failing `towers.spec.ts`'s nested-tower test locally. Esc
+  now goes through the same `PressLatch` as Enter, read once a frame so an Esc that closed the
+  map or a dialogue doesn't fire a frame later. The same fix covers Esc at the world's bonfire.
+- **A run's keys take a quick tap too**: Space, N, 1/2/4 and Esc during a wand run were read the
+  same way and dropped the same taps. They now latch like Enter, read once a frame, and are
+  dropped while a panel (map, search, spyglass, bag, guide, pet, pensieve) is open in front of
+  the run (`systems/runKeys.ts`). No scene reads an action key with `JustDown` any more.
+- `towers.spec.ts` and the new `run-keys.spec.ts` tap keys down and up in one task
+  (`e2e/helpers.ts`'s `tapInOnePass`), so they catch a dropped tap on any browser instead of
+  only a slow one.
+- Engine patch changeset (`.changeset/quick-tap-keys.md`), for 0.4.1.
+
 ## 2026-12-22 — Release prepared: folders as towers (not yet published)
 
 - **Versions bumped by `pnpm changeset version`**, waiting for the Release workflow:
