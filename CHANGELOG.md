@@ -17,11 +17,34 @@
   ...) sit side by side around the ring, readme-type files first, plain arches last
   (`groupByArchVariant` in `systems/archVariant.ts`). Grouping goes by the file's own type, not
   its current preview, so editing a file never reshuffles a ring.
-- **Arch rings leave a gap where another clearing's road passes through.** Roads used to run under
-  arches when they crossed a ring they did not end at (`layoutPortalRingWithRoads` in
-  `systems/portalRing.ts`).
-- The world layout itself is unchanged. The shared-row layout first proposed for this change was
-  dropped at the owner's review (2026-12-21) in favour of the original radial layout.
+- **Busy clearings are spider webs, and a ring never outgrows its clearing.** (Owner ruling at
+  the PR #58 review, 2026-12-21: "a and b", filling the middle "like a spider web".) A clearing
+  with more arches than one ring of its budgeted size holds puts the rest on inner rings, 288px
+  apart (an arch's height plus a path's width of walkway) and never nearer the bonfire than 360px
+  (384px in a root with a hero site). The arches are shared between rings by what each holds, so
+  the rings are spaced alike, and keep their type grouping: the outer ring clockwise from the top,
+  then the next ring the same way. A 40-file clearing's ring radius goes from ~1240px to ~780px on
+  two rings; clearings up to ~20 files keep their single ring. The engine lays the web out at the
+  radius the converter spaced the clearing for and never grows it (`layoutPortalWeb` and
+  `clusterBudgetRadius` in `systems/portalRing.ts`, `systems/worldArches.ts`); before, a ring
+  could grow past it until its arches stood 59px from the next clearing's (cabn's own engine
+  tests annex).
+- **Arch rings leave a gap where a road crosses them, on every ring of a web.** That covers the
+  clearing's own paths and roads between two other clearings passing through it (an annex trail
+  often does), which used to run under arches.
+- **The converter spaces clearings for that budget** (`clusterBudgetRadius` in
+  `packages/converter/src/layout.ts`, a deliberate copy of the engine's, checked equal by
+  `engine/tests/portalRing.test.ts`): from the final positions it works out each hub's real path
+  angles, annex trails included, and the roads passing through it, grows any clearing that needs
+  more room and re-spaces, until nothing grows. **World layouts change**: rebuilt worlds are more
+  compact where clusters are big and roomier where paths bunch up. On cabn's own world the
+  closest two arches of different clearings go from 59px to 282px apart (SafeAscent: 224px to
+  271px). Bundles built by an older converter still load and keep their positions; on the five worlds
+  published on sebastianfrazier.com no two clearings' arches come closer than 300px with the new
+  engine.
+- ~~The world layout itself is unchanged.~~ (Superseded the same day by the two entries above.) The
+  shared-row layout first proposed for this change was dropped at the owner's review (2026-12-21)
+  in favour of the original radial layout.
 
 ## 2026-12-21 — Markdown previews can show pictures, if the host page allows it
 
