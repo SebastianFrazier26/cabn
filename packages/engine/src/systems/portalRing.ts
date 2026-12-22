@@ -24,9 +24,9 @@ function normalize(angle: number): number {
 /**
  * The ring radius a cluster with `portalCount` arches and `pathCount` paths
  * needs when those paths are spread evenly around it: every path takes a
- * gate, and the arches between two paths share that arc. Mirrored
- * (deliberately duplicated) in packages/converter/src/layout.ts, which sizes
- * whole clearings with it before any path angle exists.
+ * gate, and the arches between two paths share that arc. The one-ring
+ * bound portalRingBudgetRadius searches below; mirrored in
+ * packages/converter/src/layout.ts.
  */
 export function portalRingBaseRadius(
 	portalCount: number,
@@ -268,34 +268,297 @@ export function throughRoadGateAngles(
 	return gates;
 }
 
+/** No inner ring of a web stands nearer the bonfire than this (twice a small clearing's whole ring), so the plaza round it keeps room for the guide, the rift and signs. */
+export const WEB_INNER_MIN_RADIUS_PX = 360;
+
+function ringGapPx(sizes: PortalRingSizes): number {
+	return sizes.archSlotPx + sizes.pathGatePx;
+}
+
 /**
- * layoutPortalRing plus gates where other clusters' roads pass through the
- * ring (2026-12-21 owner ruling c2-roads: roads ran under arches). Where a
- * road crosses depends on the radius and a gate can widen the ring, so the
- * radius only ever grows: gates are found at a radius, the ring is laid out
- * no smaller than it, and that repeats until the ring keeps the radius its
- * gates were found at.
+ * The radii of a web whose outer ring is `outer`, outermost first: one arch
+ * height plus a path's width of walkway between rings, none nearer the hub
+ * than WEB_INNER_MIN_RADIUS_PX (or the cluster's own minimum, a hero root's).
+ * Mirrored in packages/converter/src/layout.ts.
  */
-export function layoutPortalRingWithRoads(
+export function webRingRadii(outer: number, sizes: PortalRingSizes): number[] {
+	const gap = ringGapPx(sizes);
+	const inner = Math.max(WEB_INNER_MIN_RADIUS_PX, sizes.minRadiusPx);
+	const radii = [outer];
+	for (let r = outer - gap; r >= inner; r -= gap) radii.push(r);
+	return radii;
+}
+
+function estimatedRingCapacity(
+	radius: number,
+	gateCount: number,
+	sizes: PortalRingSizes,
+): number {
+	const circumference = TAU * radius;
+	if (gateCount <= 0) return Math.floor(circumference / sizes.archSlotPx);
+	return (
+		gateCount *
+		Math.max(
+			0,
+			Math.floor(
+				(circumference / gateCount - sizes.pathGatePx) / sizes.archSlotPx,
+			),
+		)
+	);
+}
+
+const BUDGET_SEARCH_STEPS = 50;
+
+/**
+ * A clearing's outer radius estimated before any path angle is known
+ * (2026-12-21 owner ruling, "a and b"): the smallest web that holds
+ * `portalCount` arches with `gateCount` gates spread evenly round every
+ * ring. One ring when that is all it takes, otherwise the overflow sits on
+ * inner rings like a spider web, so a busy clearing no longer balloons into
+ * one huge ring around an empty plaza. clusterBudgetRadius starts from it.
+ * Mirrored (deliberately duplicated) in packages/converter/src/layout.ts;
+ * engine/tests/portalRing.test.ts checks the two agree.
+ */
+export function portalRingBudgetRadius(
+	portalCount: number,
+	gateCount: number,
+	sizes: PortalRingSizes,
+): number {
+	if (portalCount <= 0) return sizes.minRadiusPx;
+	const fits = (outer: number) =>
+		webRingRadii(outer, sizes).reduce(
+			(sum, r) => sum + estimatedRingCapacity(r, gateCount, sizes),
+			0,
+		) >= portalCount;
+	if (fits(sizes.minRadiusPx)) return sizes.minRadiusPx;
+	let lo = sizes.minRadiusPx;
+	let hi = portalRingBaseRadius(portalCount, gateCount, sizes) + 1;
+	for (let i = 0; i < BUDGET_SEARCH_STEPS; i++) {
+		const mid = (lo + hi) / 2;
+		if (fits(mid)) hi = mid;
+		else lo = mid;
+	}
+	return hi;
+}
+
+function webGates(
+	pathAnglesRad: readonly number[],
+	center: RingPoint,
+	radius: number,
+	throughRoads: readonly ThroughRoad[],
+	sizes: PortalRingSizes,
+): number[] {
+	return [
+		...new Set([
+			...pathAnglesRad.map(normalize),
+			...throughRoadGateAngles(center, radius, throughRoads, sizes),
+		]),
+	].sort((a, b) => a - b);
+}
+
+// Budget search step (px of radius) above portalRingBudgetRadius's estimate,
+// and how far it may climb before giving up (never, for a real cluster).
+const BUDGET_STEP_PX = 4;
+const BUDGET_MAX_STEPS = 2000;
+
+/**
+ * A cluster's budget from its real gates: the smallest outer radius, from
+ * portalRingBudgetRadius's even-spread estimate up, whose web — every ring
+ * cut where the hub's own paths and the roads passing it really cross —
+ * holds every arch with full gates. The estimate alone falls short when
+ * paths bunch up. Mirrored in the converter, which spaces clearings by it
+ * from the same positions; the engine lays the web out at it, so the web
+ * never needs to grow.
+ */
+export function clusterBudgetRadius(
 	portalCount: number,
 	pathAnglesRad: readonly number[],
 	center: RingPoint,
 	throughRoads: readonly ThroughRoad[],
 	sizes: PortalRingSizes,
-): PortalRing {
-	let ring = layoutPortalRing(portalCount, pathAnglesRad, sizes);
-	if (portalCount <= 0 || throughRoads.length === 0) return ring;
-	for (let pass = 0; pass < ROAD_GATE_PASSES; pass++) {
-		const radius = ring.radius;
-		const gates = throughRoadGateAngles(center, radius, throughRoads, sizes);
-		if (gates.length === 0) return ring;
-		ring = layoutPortalRing(portalCount, [...pathAnglesRad, ...gates], {
-			...sizes,
-			minRadiusPx: Math.max(sizes.minRadiusPx, radius),
-		});
-		if (ring.radius - radius < 0.5) return ring;
+): number {
+	let radius = portalRingBudgetRadius(
+		portalCount,
+		new Set(pathAnglesRad.map(normalize)).size,
+		sizes,
+	);
+	if (portalCount <= 0) return radius;
+	for (let step = 0; step < BUDGET_MAX_STEPS; step++) {
+		let held = 0;
+		for (const r of webRingRadii(radius, sizes))
+			held += gatedCapacity(
+				webGates(pathAnglesRad, center, r, throughRoads, sizes),
+				r,
+				sizes,
+			);
+		if (held >= portalCount) return radius;
+		radius += BUDGET_STEP_PX;
 	}
-	return ring;
+	return radius;
 }
 
-const ROAD_GATE_PASSES = 40;
+export interface WebArch {
+	radius: number;
+	angle: number;
+}
+
+export interface PortalWeb {
+	/** The outer ring's radius: the clearing is sized from it. Never more than the budget. */
+	radius: number;
+	/** Radii of the rings that hold arches, outermost first. */
+	ringRadii: number[];
+	/** Arch angles per ring in ringRadii, clockwise from the top. */
+	ringAngles: number[][];
+	/** One per portal, in portal order: the outer ring clockwise from the top, then each inner ring the same way. */
+	arches: WebArch[];
+}
+
+function gatedCapacity(
+	gates: readonly number[],
+	radius: number,
+	sizes: PortalRingSizes,
+): number {
+	if (gates.length === 0) return Math.floor((TAU * radius) / sizes.archSlotPx);
+	let capacity = 0;
+	gates.forEach((start, i) => {
+		const end =
+			i + 1 < gates.length ? (gates[i + 1] ?? 0) : (gates[0] ?? 0) + TAU;
+		capacity += Math.floor(
+			Math.max(0, (end - start) * radius - sizes.pathGatePx) / sizes.archSlotPx,
+		);
+	});
+	return capacity;
+}
+
+/** `count` shared between rings in proportion to what each holds (largest remainder), so every ring of the web is spaced about alike. */
+function shareByCapacity(
+	count: number,
+	capacities: readonly number[],
+): number[] {
+	const total = capacities.reduce((sum, c) => sum + c, 0);
+	const ideal = capacities.map((c) => (count * c) / total);
+	const shares = ideal.map((v, i) =>
+		Math.min(capacities[i] ?? 0, Math.floor(v)),
+	);
+	let left = count - shares.reduce((sum, v) => sum + v, 0);
+	while (left > 0) {
+		let pick = -1;
+		let best = Number.NEGATIVE_INFINITY;
+		shares.forEach((v, i) => {
+			if (v >= (capacities[i] ?? 0)) return;
+			const remainder = (ideal[i] ?? 0) - v;
+			if (remainder > best) {
+				best = remainder;
+				pick = i;
+			}
+		});
+		if (pick < 0) break;
+		shares[pick] = (shares[pick] ?? 0) + 1;
+		left--;
+	}
+	return shares;
+}
+
+function ringAnglesFor(
+	count: number,
+	gates: readonly number[],
+	radius: number,
+	sizes: PortalRingSizes,
+): number[] | null {
+	if (count <= 0) return [];
+	if (gates.length === 0)
+		return Array.from(
+			{ length: count },
+			(_, i) => (TAU * i) / count - Math.PI / 2,
+		);
+	const angles =
+		evenRing(count, [...gates], radius, sizes) ??
+		gatedRing(count, [...gates], radius, sizes);
+	return angles ? clockwiseFromTop(angles) : null;
+}
+
+// Gate widths tried in turn when the whole web can't hold every arch with
+// full gates. clusterBudgetRadius makes that unreachable for a world laid out
+// by this converter; an older bundle, spaced for the old one-ring estimate,
+// can still get here: an arch partly over a road is a lesser fault than a
+// ring pushed into the next clearing.
+const GATE_FALLBACK_SCALES = [1, 0.5, 0];
+
+/**
+ * Where a cluster's arches go (2026-12-21 owner ruling on PR #58's review:
+ * rings ran past the clearing the converter spaced, and roads passing
+ * through left gaps that grew them further). The outer ring stands at the
+ * budget and never grows. Every ring keeps a gate wherever one of the hub's
+ * paths or another cluster's road crosses it. Arches fill as few rings as
+ * hold them, from the outside in, shared between those rings by capacity;
+ * each ring is laid out like layoutPortalRing's (evenly if a rotation clears
+ * every gate, else split between the arcs). Pure and deterministic.
+ */
+export function layoutPortalWeb(
+	portalCount: number,
+	pathAnglesRad: readonly number[],
+	center: RingPoint,
+	throughRoads: readonly ThroughRoad[],
+	budgetRadius: number,
+	sizes: PortalRingSizes,
+): PortalWeb {
+	const radii = webRingRadii(budgetRadius, sizes);
+	if (portalCount <= 0)
+		return { radius: budgetRadius, ringRadii: [], ringAngles: [], arches: [] };
+	const gatesPerRing = radii.map((r) =>
+		webGates(pathAnglesRad, center, r, throughRoads, sizes),
+	);
+	for (const scale of GATE_FALLBACK_SCALES) {
+		const ringSizes = { ...sizes, pathGatePx: sizes.pathGatePx * scale };
+		const capacities = radii.map((r, k) =>
+			gatedCapacity(gatesPerRing[k] ?? [], r, ringSizes),
+		);
+		let used = 0;
+		let held = 0;
+		while (used < radii.length && held < portalCount) {
+			held += capacities[used] ?? 0;
+			used++;
+		}
+		if (held < portalCount) continue;
+		const shares = shareByCapacity(portalCount, capacities.slice(0, used));
+		const ringAngles: number[][] = [];
+		for (let k = 0; k < used; k++) {
+			const angles = ringAnglesFor(
+				shares[k] ?? 0,
+				gatesPerRing[k] ?? [],
+				radii[k] ?? budgetRadius,
+				ringSizes,
+			);
+			if (!angles) break;
+			ringAngles.push(angles);
+		}
+		if (ringAngles.length === used) return webOf(radii, ringAngles);
+	}
+	// Every gate width failed: so many roads cut the web that even arcs with
+	// zero-width gates can't hold the arches. Path-blind rings, never wider
+	// than the budget.
+	const blind = shareByCapacity(
+		portalCount,
+		radii.map((r) => Math.max(1, Math.floor((TAU * r) / sizes.archSlotPx))),
+	);
+	return webOf(
+		radii,
+		blind.map((n) =>
+			Array.from({ length: n }, (_, i) => (TAU * i) / n - Math.PI / 2),
+		),
+	);
+}
+
+function webOf(radii: readonly number[], ringAngles: number[][]): PortalWeb {
+	const kept = ringAngles
+		.map((angles, k) => ({ radius: radii[k] ?? 0, angles }))
+		.filter((ring) => ring.angles.length > 0);
+	return {
+		radius: radii[0] ?? 0,
+		ringRadii: kept.map((ring) => ring.radius),
+		ringAngles: kept.map((ring) => ring.angles),
+		arches: kept.flatMap((ring) =>
+			ring.angles.map((angle) => ({ radius: ring.radius, angle })),
+		),
+	};
+}

@@ -187,7 +187,7 @@ export function buildClusters(
 	layoutRoot.weight += opts.extraRootPortals ?? 0;
 	if (opts.rootMinRingRadius !== undefined)
 		layoutRoot.minRingRadius = opts.rootMinRingRadius;
-	const positions = computeLayout(layoutRoot);
+	const positions = computeLayout(layoutRoot, paths);
 
 	const fileClusterId = new Map<string, string>();
 	const clusters: Cluster[] = shards.map((shard) => {

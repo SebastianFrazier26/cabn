@@ -1,9 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
+	CLEARING_GAP_PX,
+	clusterBudgetRadius,
 	computeLayout,
+	type LayoutEdge,
 	type LayoutPosition,
 	type LayoutTreeNode,
 	portalRingBaseRadius,
+	portalRingBudgetRadius,
+	webRingRadii,
 } from "../src/layout.js";
 
 function sampleTree(): LayoutTreeNode {
@@ -451,5 +456,82 @@ describe("computeLayout: large trees stay clear and compact", () => {
 		// Both were over 1,000px when "small" shared the big cluster's ring.
 		expect(rootToSmall).toBeLessThan(300);
 		expect(smallToKid).toBeLessThan(300);
+	});
+});
+
+// 2026-12-21 owner ruling on PR #58 ("a and b"): the engine never grows an
+// arch ring past its budget, so the spacing here has to hold the budget the
+// engine works out from the final positions: a hub's real path angles, and
+// the roads that pass through its clearing (an annex trail often does).
+describe("computeLayout with the world's paths", () => {
+	function annexHeavy(): { tree: LayoutTreeNode; edges: LayoutEdge[] } {
+		const children: LayoutTreeNode[] = [];
+		const edges: LayoutEdge[] = [];
+		for (let d = 0; d < 4; d++) {
+			const main = `dir${d}`;
+			children.push({ id: main, weight: 40, children: [] });
+			edges.push({ from: "root", to: main });
+			for (let a = 2; a <= 4; a++) {
+				children.push({ id: `${main}__${a}`, weight: 40, children: [] });
+				edges.push({ from: main, to: `${main}__${a}` });
+			}
+		}
+		return { tree: { id: "root", weight: 6, children }, edges };
+	}
+
+	test("spaces every pair of clearings for the budgets at the final positions", () => {
+		const { tree, edges } = annexHeavy();
+		const pos = computeLayout(tree, edges);
+		const weight = new Map<string, number>([
+			["root", tree.weight],
+			...tree.children.map((c) => [c.id, c.weight] as [string, number]),
+		]);
+		const budget = new Map<string, number>();
+		for (const [id, center] of pos) {
+			const angles: number[] = [];
+			const roads: { from: LayoutPosition; to: LayoutPosition }[] = [];
+			for (const e of edges) {
+				const from = pos.get(e.from);
+				const to = pos.get(e.to);
+				if (!from || !to) continue;
+				if (e.from === id || e.to === id) {
+					const other = e.from === id ? to : from;
+					angles.push(Math.atan2(other.y - center.y, other.x - center.x));
+				} else roads.push({ from, to });
+			}
+			budget.set(
+				id,
+				clusterBudgetRadius(weight.get(id) ?? 0, angles, center, roads),
+			);
+		}
+		const ids = [...pos.keys()];
+		let passedThrough = 0;
+		for (let i = 0; i < ids.length; i++)
+			for (let j = i + 1; j < ids.length; j++) {
+				const a = pos.get(ids[i] ?? "") ?? { x: 0, y: 0 };
+				const b = pos.get(ids[j] ?? "") ?? { x: 0, y: 0 };
+				expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+					(budget.get(ids[i] ?? "") ?? 0) +
+						(budget.get(ids[j] ?? "") ?? 0) +
+						2 * 90 +
+						CLEARING_GAP_PX -
+						0.01,
+				);
+			}
+		for (const id of ids)
+			if (
+				(budget.get(id) ?? 0) >
+				portalRingBudgetRadius(weight.get(id) ?? 0, 1) + 1
+			)
+				passedThrough++;
+		expect(passedThrough).toBeGreaterThan(0);
+	});
+
+	test("a 40-file clearing is budgeted as a web, well inside the one ring it once needed", () => {
+		expect(portalRingBudgetRadius(40, 1)).toBeLessThan(
+			portalRingBaseRadius(40, 1) * 0.7,
+		);
+		expect(webRingRadii(portalRingBudgetRadius(40, 1)).length).toBe(2);
+		expect(portalRingBudgetRadius(5, 1)).toBe(portalRingBaseRadius(5, 1));
 	});
 });

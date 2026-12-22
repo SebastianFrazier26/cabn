@@ -1,10 +1,16 @@
+import * as converter from "@cabn/converter/browser";
 import { describe, expect, it } from "vitest";
 import {
+	clusterBudgetRadius,
 	layoutPortalRing,
-	layoutPortalRingWithRoads,
+	layoutPortalWeb,
 	type PortalRing,
+	type PortalWeb,
 	portalRingBaseRadius,
+	portalRingBudgetRadius,
 	type ThroughRoad,
+	WEB_INNER_MIN_RADIUS_PX,
+	webRingRadii,
 } from "../src/systems/portalRing.js";
 
 const SIZES = { archSlotPx: 192, pathGatePx: 96, minRadiusPx: 180 };
@@ -130,13 +136,18 @@ describe("layoutPortalRing", () => {
 
 // 2026-12-21 owner ruling c2-roads: a road between two other clusters ran
 // under the arches of a ring it passed through (cabn's engine tests -> tests
-// (3) trail across tests (2), and the same in SafeAscent's backend tests).
-describe("layoutPortalRingWithRoads", () => {
+// (3) trail across tests (2)). Then the PR #58 review ruling ("a and b"):
+// the ring may not grow past the clearing the converter budgeted for it, so
+// what doesn't fit goes on inner rings, a spider web.
+describe("layoutPortalWeb", () => {
 	const center = { x: 1000, y: -500 };
-	const at = (ring: PortalRing, i: number) => ({
-		x: center.x + Math.cos(ring.angles[i] ?? 0) * ring.radius,
-		y: center.y + Math.sin(ring.angles[i] ?? 0) * ring.radius,
-	});
+	const pos = (web: PortalWeb, i: number) => {
+		const a = web.arches[i] ?? { radius: 0, angle: 0 };
+		return {
+			x: center.x + Math.cos(a.angle) * a.radius,
+			y: center.y + Math.sin(a.angle) * a.radius,
+		};
+	};
 	const toRoad = (road: ThroughRoad, p: { x: number; y: number }) => {
 		const dx = road.to.x - road.from.x;
 		const dy = road.to.y - road.from.y;
@@ -153,62 +164,93 @@ describe("layoutPortalRingWithRoads", () => {
 			p.y - (road.from.y + t * dy),
 		);
 	};
-	const closest = (ring: PortalRing, roads: ThroughRoad[]) => {
+	const closest = (web: PortalWeb, roads: ThroughRoad[]) => {
 		let min = Number.POSITIVE_INFINITY;
-		for (let i = 0; i < ring.angles.length; i++)
-			for (const road of roads) min = Math.min(min, toRoad(road, at(ring, i)));
+		for (let i = 0; i < web.arches.length; i++)
+			for (const road of roads) min = Math.min(min, toRoad(road, pos(web, i)));
 		return min;
 	};
+	const pathRoads = (paths: number[]): ThroughRoad[] =>
+		paths.map((a) => ({
+			from: center,
+			to: {
+				x: center.x + Math.cos(a) * 5000,
+				y: center.y + Math.sin(a) * 5000,
+			},
+		}));
+	/** Straight-line distance between any two arches of the web. */
+	const minGap = (web: PortalWeb) => {
+		let min = Number.POSITIVE_INFINITY;
+		for (let i = 0; i < web.arches.length; i++)
+			for (let j = i + 1; j < web.arches.length; j++) {
+				const p = pos(web, i);
+				const q = pos(web, j);
+				min = Math.min(min, Math.hypot(p.x - q.x, p.y - q.y));
+			}
+		return min;
+	};
+	const budget = (count: number, paths: number[], roads: ThroughRoad[]) =>
+		clusterBudgetRadius(count, paths, center, roads, SIZES);
 	// Ring sampling is 8px of arc, so a gate can land up to that far off.
 	const SAMPLING = 8;
+	// A straight chord between neighbours is a touch shorter than the arc.
+	const CHORD = 0.97;
 
-	it("leaves the ring alone when no road comes near it", () => {
-		const roads = [{ from: { x: 5000, y: 5000 }, to: { x: 9000, y: 5000 } }];
-		expect(
-			layoutPortalRingWithRoads(12, [deg(180)], center, roads, SIZES),
-		).toEqual(layoutPortalRing(12, [deg(180)], SIZES));
+	it("is today's single ring, at the budget, when one ring holds every arch", () => {
+		const paths = [deg(180)];
+		const r = budget(12, paths, []);
+		const web = layoutPortalWeb(12, paths, center, [], r, SIZES);
+		expect(web.ringRadii).toEqual([r]);
+		expect(web.arches.map((a) => a.angle)).toEqual(
+			layoutPortalRing(12, paths, { ...SIZES, minRadiusPx: r }).angles,
+		);
 	});
 
-	it("opens a gap where a road crosses the ring square-on", () => {
-		const base = layoutPortalRing(24, [deg(180)], SIZES);
+	it("budgets a big clearing as a web, far smaller than the one ring it used to need", () => {
+		const r = budget(40, [deg(90)], []);
+		expect(r).toBeLessThan(portalRingBaseRadius(40, 1, SIZES) * 0.7);
+		const web = layoutPortalWeb(40, [deg(90)], center, [], r, SIZES);
+		expect(web.radius).toBe(r);
+		expect(web.ringRadii.length).toBeGreaterThan(1);
+		expect(web.arches).toHaveLength(40);
+		web.ringRadii.forEach((radius, k) => {
+			if (k > 0)
+				expect((web.ringRadii[k - 1] ?? 0) - radius).toBe(
+					SIZES.archSlotPx + SIZES.pathGatePx,
+				);
+			expect(radius).toBeGreaterThanOrEqual(WEB_INNER_MIN_RADIUS_PX);
+		});
+		expect(minGap(web)).toBeGreaterThanOrEqual(SIZES.archSlotPx * CHORD);
+		expect(closest(web, pathRoads([deg(90)]))).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE * CHORD,
+		);
+	});
+
+	it("never grows past the budget: arches a crossing road displaces go to an inner ring", () => {
+		const paths = [deg(180)];
+		const r = budget(24, paths, []);
 		const roads = [
 			{
-				from: { x: center.x - 3000, y: center.y + base.radius * 0.6 },
-				to: { x: center.x + 3000, y: center.y + base.radius * 0.6 },
+				from: { x: center.x - 3000, y: center.y + r * 0.6 },
+				to: { x: center.x + 3000, y: center.y + r * 0.6 },
 			},
 		];
-		expect(closest(base, roads)).toBeLessThan(REQUIRED_CLEARANCE);
-		const ring = layoutPortalRingWithRoads(
-			24,
-			[deg(180)],
-			center,
-			roads,
-			SIZES,
-		);
-		expect(ring.angles).toHaveLength(24);
-		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
+		const plain = layoutPortalWeb(24, paths, center, [], r, SIZES);
+		expect(closest(plain, roads)).toBeLessThan(REQUIRED_CLEARANCE);
+		const web = layoutPortalWeb(24, paths, center, roads, r, SIZES);
+		expect(web.radius).toBe(r);
+		expect(web.arches).toHaveLength(24);
+		for (const a of web.arches) expect(a.radius).toBeLessThanOrEqual(r);
+		expect(closest(web, roads)).toBeGreaterThanOrEqual(
 			REQUIRED_CLEARANCE - SAMPLING,
 		);
-		expect(pathClearance(ring, [deg(180)])).toBeGreaterThanOrEqual(
-			REQUIRED_CLEARANCE - 1e-6,
+		expect(closest(web, pathRoads(paths))).toBeGreaterThanOrEqual(
+			REQUIRED_CLEARANCE * CHORD,
 		);
+		expect(minGap(web)).toBeGreaterThanOrEqual(SIZES.archSlotPx * CHORD);
 	});
 
-	it("keeps arches off a road that skims past just outside the ring", () => {
-		const base = layoutPortalRing(16, [], SIZES);
-		const roads = [
-			{
-				from: { x: center.x - 2000, y: center.y - base.radius - 40 },
-				to: { x: center.x + 2000, y: center.y - base.radius - 40 },
-			},
-		];
-		const ring = layoutPortalRingWithRoads(16, [], center, roads, SIZES);
-		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
-			REQUIRED_CLEARANCE - SAMPLING,
-		);
-	});
-
-	it("covers a slanting crossing end to end, and a road straight through the hub", () => {
+	it("keeps every ring clear of a slanting road and of one straight through the hub", () => {
 		const roads = [
 			{
 				from: { x: center.x - 4000, y: center.y + 100 },
@@ -219,13 +261,100 @@ describe("layoutPortalRingWithRoads", () => {
 				to: { x: center.x, y: center.y + 4000 },
 			},
 		];
-		const ring = layoutPortalRingWithRoads(40, [deg(0)], center, roads, SIZES);
-		expect(ring.angles).toHaveLength(40);
-		expect(closest(ring, roads)).toBeGreaterThanOrEqual(
+		const r = budget(40, [deg(0)], roads);
+		const web = layoutPortalWeb(40, [deg(0)], center, roads, r, SIZES);
+		expect(web.arches).toHaveLength(40);
+		expect(web.radius).toBe(r);
+		expect(closest(web, roads)).toBeGreaterThanOrEqual(
 			REQUIRED_CLEARANCE - SAMPLING,
 		);
+		expect(minGap(web)).toBeGreaterThanOrEqual(SIZES.archSlotPx * CHORD);
+		expect(layoutPortalWeb(40, [deg(0)], center, roads, r, SIZES)).toEqual(web);
+	});
+
+	it("orders portals outer ring first, each ring clockwise from the top, so a kind's arches stay together", () => {
+		const r = budget(30, [deg(90)], []);
+		const web = layoutPortalWeb(30, [deg(90)], center, [], r, SIZES);
+		const rings = web.arches.map((a) => a.radius);
+		expect(rings).toEqual([...rings].sort((a, b) => b - a));
+		let start = 0;
+		for (const ring of web.ringAngles) {
+			const fromTop = ring.map((a) => (((a + Math.PI / 2) % TAU) + TAU) % TAU);
+			expect(fromTop).toEqual([...fromTop].sort((a, b) => a - b));
+			expect(
+				web.arches.slice(start, start + ring.length).map((a) => a.angle),
+			).toEqual(ring);
+			start += ring.length;
+		}
+	});
+
+	it("shares arches between rings by what each holds, so the rings are spaced alike", () => {
+		const r = budget(30, [], []);
+		const web = layoutPortalWeb(30, [], center, [], r, SIZES);
+		expect(web.ringAngles.length).toBe(2);
+		const [outer, inner] = web.ringAngles.map((a) => a.length);
+		const ratio = (web.ringRadii[1] ?? 0) / (web.ringRadii[0] ?? 1);
 		expect(
-			layoutPortalRingWithRoads(40, [deg(0)], center, roads, SIZES),
-		).toEqual(ring);
+			Math.abs(
+				(inner ?? 0) / ((outer ?? 0) + (inner ?? 0)) - ratio / (1 + ratio),
+			),
+		).toBeLessThan(0.05);
+	});
+
+	it("keeps a hero root's inner rings off the hero arch", () => {
+		const hero = { ...SIZES, minRadiusPx: 384 };
+		const r = clusterBudgetRadius(40, [0, 2, 4], center, [], hero);
+		const web = layoutPortalWeb(40, [0, 2, 4], center, [], r, hero);
+		for (const radius of web.ringRadii)
+			expect(radius).toBeGreaterThanOrEqual(384);
+	});
+});
+
+describe("budget parity with the converter", () => {
+	// The converter spaces clearings by these; the engine lays arches out in
+	// them. They are duplicated on purpose (the converter does not depend on
+	// the engine), so they must agree exactly.
+	it("portalRingBudgetRadius and webRingRadii match for every count, gate count and minimum", () => {
+		for (const minRadius of [180, 384])
+			for (let n = 0; n <= 60; n++)
+				for (let g = 0; g <= 12; g++) {
+					const sizes = { ...SIZES, minRadiusPx: minRadius };
+					const r = portalRingBudgetRadius(n, g, sizes);
+					expect(r).toBe(converter.portalRingBudgetRadius(n, g, minRadius));
+					expect(webRingRadii(r, sizes)).toEqual(
+						converter.webRingRadii(r, minRadius),
+					);
+					expect(portalRingBaseRadius(n, g, sizes)).toBe(
+						converter.portalRingBaseRadius(n, g, minRadius),
+					);
+				}
+		expect(WEB_INNER_MIN_RADIUS_PX).toBe(converter.WEB_INNER_MIN_RADIUS_PX);
+	});
+
+	it("clusterBudgetRadius matches, bunched paths and passing roads included", () => {
+		const roads = [
+			{ from: { x: -900, y: 40 }, to: { x: 900, y: 120 } },
+			{ from: { x: -200, y: -700 }, to: { x: 300, y: 800 } },
+			{ from: { x: 400, y: 330 }, to: { x: 2000, y: 330 } },
+		];
+		const pathSets = [[], [0.3], [0.1, 0.2, 0.35, 3], [1, 2, 3, 4, 5, 6]];
+		for (const minRadius of [180, 384])
+			for (const paths of pathSets)
+				for (let n = 0; n <= 40; n += 3)
+					for (const passing of [[], roads])
+						expect(
+							clusterBudgetRadius(n, paths, { x: 0, y: 0 }, passing, {
+								...SIZES,
+								minRadiusPx: minRadius,
+							}),
+						).toBe(
+							converter.clusterBudgetRadius(
+								n,
+								paths,
+								{ x: 0, y: 0 },
+								passing,
+								minRadius,
+							),
+						);
 	});
 });
