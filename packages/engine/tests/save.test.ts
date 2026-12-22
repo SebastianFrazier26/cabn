@@ -290,8 +290,14 @@ describe("tower spaces in the save", () => {
 			[spacePositionKey("@tower/packages")]: { x: 3, y: 3 },
 		});
 		expect(save.lastSpace).toBe("@tower/packages");
+		// Back in the root: lastSpace goes, so the save stays one an engine
+		// from before towers can still read.
 		save = withSpacePosition(save, "@root", { x: 4, y: 4 });
-		expect(save.lastSpace).toBe("@root");
+		expect("lastSpace" in save).toBe(false);
+		expect(save.playerPositions[spacePositionKey("@root")]).toEqual({
+			x: 4,
+			y: 4,
+		});
 		expect(save.playerPositions[spacePositionKey("@tower/packages")]).toEqual({
 			x: 3,
 			y: 3,
@@ -307,5 +313,10 @@ describe("tower spaces in the save", () => {
 			"@tower/a",
 		);
 		expect(parseSaveData(emptySaveData("w"))?.lastSpace).toBeUndefined();
+		const rootOnly = withSpacePosition(emptySaveData("w"), "@root", {
+			x: 1,
+			y: 1,
+		});
+		expect(Object.keys(rootOnly)).toEqual(Object.keys(emptySaveData("w")));
 	});
 });

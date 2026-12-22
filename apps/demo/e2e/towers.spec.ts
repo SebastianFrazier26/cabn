@@ -23,7 +23,8 @@ const FIXTURE: Record<string, string> = {
 	"garden/tulip.md": "# Tulip\n",
 	"castle/gate.md": "# Gate\n",
 	"castle/hall.py": "x = 1\n",
-	"castle/keep/throne.py": "y = 2\n",
+	// A TODO makes a monster on a file two towers deep.
+	"castle/keep/throne.py": "# TODO: mend the throne\ny = 2\n",
 	"castle/keep/banner.md": "# Banner\n",
 	"castle/keep/crypt/bones.md": "# Bones\n",
 	"castle/keep/crypt/urn.md": "# Urn\n",
@@ -90,6 +91,7 @@ interface TowerSnapshot {
 	playerPos: { x: number; y: number };
 	plots: { id: string; pos: { x: number; y: number } }[];
 	loadingLabel: string | null;
+	monsterCount: number;
 }
 
 function snap(page: Page): Promise<TowerSnapshot> {
@@ -105,6 +107,7 @@ function snap(page: Page): Promise<TowerSnapshot> {
 							label?: string | null;
 						};
 						spaceTrail: { id: string; label: string }[] | null;
+						monsters: unknown[];
 						playerPos: { x: number; y: number };
 						worldMap: {
 							clusters: { id: string; pos: { x: number; y: number } }[];
@@ -123,6 +126,7 @@ function snap(page: Page): Promise<TowerSnapshot> {
 				c.id.startsWith("@tower/"),
 			),
 			loadingLabel: s.loading.label ?? null,
+			monsterCount: s.monsters.length,
 		};
 	});
 }
@@ -197,6 +201,11 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	});
 	const deep = await waitInSpace(page, "@tower/castle/keep");
 	expect(deep.trail.slice(1)).toEqual(["castle", "keep"]);
+	// The monster counter counts the whole world in every space, so walking
+	// between spaces never looks like clearing it.
+	expect(back.monsterCount).toBeGreaterThan(0);
+	expect(deep.monsterCount).toBe(back.monsterCount);
+	await expect(page.locator(".cabn-victory-toast")).toHaveCount(0);
 	// The carried walk is still heading for the crypt: a key press takes over.
 	await page.keyboard.press("ArrowDown");
 	await walkToward(page, { x: 0, y: 0 }, 100);

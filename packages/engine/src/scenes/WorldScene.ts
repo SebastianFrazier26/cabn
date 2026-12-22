@@ -913,8 +913,12 @@ export class WorldScene extends Phaser.Scene {
 		// With a spread entry bake the gate opens when it finishes (update()).
 		if (!this.entryCurtain) this.armHeroIdle();
 		const carried = this.initData.pendingWalk;
-		if (carried?.open) this.pendingOpenPortal = carried.portalId;
-		else if (carried) this.onWalkToPortal({ portalId: carried.portalId });
+		if (carried?.open) {
+			// Without an entry curtain update() never reaches the spot that
+			// opens it, so open it now.
+			if (this.entryCurtain) this.pendingOpenPortal = carried.portalId;
+			else this.enterPortal(carried.portalId);
+		} else if (carried) this.onWalkToPortal({ portalId: carried.portalId });
 		this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
 			this.unsubscribeAmbientTimeOfDay?.();
 			this.unsubscribeAmbientTimeOfDay = null;
@@ -2629,9 +2633,12 @@ export class WorldScene extends Phaser.Scene {
 	// The HUD counter and FileScene's encounter banner both read monsters off
 	// the store rather than holding their own copy of the manifest, same
 	// reasoning as publishPortalIndex above.
+	/** The whole world's monsters, every space's (the counter and the cleared toast count them all); a space draws only its own. */
 	private publishMonsterIndex(): void {
+		const monsters =
+			this.towerSeam?.wholeWorld.monsters ?? this.manifest.monsters;
 		this.store.getState().setMonsters(
-			this.manifest.monsters.map((m) => ({
+			monsters.map((m) => ({
 				id: m.id,
 				species: m.species,
 				message: m.error.message,
@@ -3552,7 +3559,7 @@ export class WorldScene extends Phaser.Scene {
 	}
 
 	private returnToShelf(): void {
-		if (!this.returnTo || this.returningToShelf) return;
+		if (!this.returnTo || this.returningToShelf || this.towerTraveling) return;
 		this.returningToShelf = true;
 		this.walker.cancel();
 		this.persistPlayerPos();
@@ -3683,7 +3690,10 @@ export class WorldScene extends Phaser.Scene {
 			pendingWalk?: { portalId: string; open: boolean };
 		},
 	): void {
-		if (this.towerTraveling || this.returningToShelf) return;
+		// One restart at a time: a second walk asked for while this one is
+		// travelling, or a layer switch already under way, is dropped.
+		if (this.towerTraveling || this.returningToShelf || this.layerSwitching)
+			return;
 		this.towerTraveling = true;
 		this.walker.cancel();
 		this.persistPlayerPos();
@@ -3979,6 +3989,7 @@ export class WorldScene extends Phaser.Scene {
 		if (
 			this.layerSwitching ||
 			this.returningToShelf ||
+			this.towerTraveling ||
 			state.mode !== "world" ||
 			state.mapOpen ||
 			state.guideOpen ||
@@ -4005,7 +4016,9 @@ export class WorldScene extends Phaser.Scene {
 			.load()
 			.then((manifest) => {
 				if (!this.sys.isActive() && !this.sys.isSleeping()) return;
-				const issues = worldLayerIssues(this.baseManifest, manifest);
+				// Against world.json itself: inside a towered world baseManifest is
+				// one space's view, which a layer was never built against.
+				const issues = worldLayerIssues(this.initData.manifest, manifest);
 				if (issues.length > 0) {
 					this.layerSwitching = false;
 					this.store.getState().setLayerSaveIssue({

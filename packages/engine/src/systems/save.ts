@@ -1,5 +1,5 @@
 import type { Position } from "@cabn/world-schema";
-import { PositionSchema } from "@cabn/world-schema";
+import { PositionSchema, ROOT_SPACE_ID } from "@cabn/world-schema";
 import { iso, z } from "zod";
 import type { BagSlot } from "./bag.js";
 
@@ -201,16 +201,23 @@ export function spacePositionKey(spaceId: string): string {
 	return `world:${spaceId}`;
 }
 
-/** Records where the player stands in a space and that this is the space they're in. */
+/**
+ * Records where the player stands in a space and that this is the space
+ * they're in. The root is the default, so standing in it clears lastSpace
+ * rather than writing it: an engine from before towers rejects a save with
+ * that field, and merely visiting a towered world shouldn't cost it the save.
+ */
 export function withSpacePosition(
 	save: SaveData,
 	spaceId: string,
 	pos: Position,
 ): SaveData {
-	return {
-		...withPlayerPosition(save, spacePositionKey(spaceId), pos),
-		lastSpace: spaceId,
-	};
+	const { lastSpace: _previous, ...rest } = withPlayerPosition(
+		save,
+		spacePositionKey(spaceId),
+		pos,
+	);
+	return spaceId === ROOT_SPACE_ID ? rest : { ...rest, lastSpace: spaceId };
 }
 
 export function withVisitedCluster(
