@@ -1,5 +1,22 @@
 # @cabn/converter
 
+## 0.4.0
+
+### Minor Changes
+
+- 14252f3: Folders as towers with layers: the layer manifest gains optional per-space positions (`spaces`), `convertShadow` places shadow clearings per tower space when given towers.json, `cabn serve --owner` passes the bundle's towers.json, and the engine shows the shadow layer inside tower spaces. Pets read every space's files; group signposts sink and rise with their arches.
+- 7b0be45: Folders as towers, first part: the converter decides which folders become towers (every folder with subfolders and at least 30 files, single-folder chains merged, the root never) and writes the layout of every tower's space to a new optional `towers.json`. `world.json` is unchanged. cabn.json gains an optional `towers` block (`auto`, `always`, `never`, `minFiles`); `ConvertOptions.towers: "off"` writes no `towers.json`. `@cabn/world-schema` exports the `towers.json` schema and `parseTowers`, which returns null (the flat world) on anything wrong. No engine reads the file yet.
+- 139539e: Towers in the upside-down world: a world layer inside a tower recolours the castle floor and leaves the walls and windows; a hidden folder under a tower with no files of its own goes inside that tower (the layer's per-space `spaces` entries gain an optional `parent`); in the shadow realm every tower is its black-and-red self with a reddish glare (new shadow art, `WorldSkin.tower` gains `roofTint` and `glow`). Edge scenery no longer throws for a chunk past the bounds of a layer that adds no ground.
+- 6e4086d: World map: one marker per clearing with its file count, drawn as the game's meadow in pixel style; crowded names are dropped rather than stacked. In the world, a clearing's arches stand grouped by file type. Busy clearings lay their arches out as a spider web of concentric rings that never outgrows the space the converter spaced the clearing for, with gaps wherever a road crosses a ring. The converter spaces clearings for that budget (real path angles and roads passing through), so rebuilt world layouts change.
+
+### Patch Changes
+
+- 98c2daa: A line carrying `cabn-allow-secret` (outside the key itself) no longer spawns a LeakedSecret magpie; the value is still redacted from pets and still keeps that file version out of git history.
+- Updated dependencies [14252f3]
+- Updated dependencies [7b0be45]
+- Updated dependencies [139539e]
+  - @cabn/world-schema@0.3.0
+
 ## 0.3.0
 
 ### Minor Changes

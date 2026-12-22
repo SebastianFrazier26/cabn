@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-22 — Release prepared: folders as towers (not yet published)
+
+- **Versions bumped by `pnpm changeset version`**, waiting for the Release workflow:
+  `@cabn/world-schema` 0.3.0, `@cabn/converter` 0.4.0, `@cabn/engine` 0.4.0, `@cabn/cli` 0.3.0 and
+  `@cabn/shadow-art` 0.3.0 (one fixed group). `@cabn/blog` is unchanged at 0.1.0. They carry
+  folders as towers (parts 1-7 above, and the upside-down towers), plus everything since 0.3.1
+  that had a changeset: the map's one marker per clearing and arch groups, merged map markers
+  and group signposts, markdown previews with pictures, syntax colours and more languages in the
+  file view, phone-sized sprites as WebP, the art downscale, embeds failing closed, the secret
+  allow marker, and the clearing-rim and prop-overlap fixes. Each package's own `CHANGELOG.md`
+  lists them.
+- Fixed before release: the map's "You are in ..." line was a second `role="status"` on every
+  world page, beside the loading card's; it is now a plain polite live region.
+
 ## 2026-12-22 — Folders as towers, part 7: on for every world, and written down
 
 - **Towers are on wherever worlds are built**: `cabn build`, `cabn serve`, the backend and
