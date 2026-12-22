@@ -6,11 +6,13 @@ import {
 	parseSaveData,
 	previewSourceLines,
 	SAVE_SCHEMA_VERSION,
+	spacePositionKey,
 	withBagSlots,
 	withDefeatedMonster,
 	withFileOverride,
 	withoutFileOverride,
 	withPlayerPosition,
+	withSpacePosition,
 	withVisitedCluster,
 } from "../src/systems/save.js";
 
@@ -273,5 +275,48 @@ describe("previewSourceLines", () => {
 			"p-b": { content: "not this one", savedAt: "t" },
 		});
 		expect(result).toBe(fallback);
+	});
+});
+
+describe("tower spaces in the save", () => {
+	it("keeps a spot per space, apart from the flat world's, and remembers the last space", () => {
+		let save = emptySaveData("w");
+		save = withPlayerPosition(save, "world", { x: 1, y: 1 });
+		save = withSpacePosition(save, "@root", { x: 2, y: 2 });
+		save = withSpacePosition(save, "@tower/packages", { x: 3, y: 3 });
+		expect(save.playerPositions).toEqual({
+			world: { x: 1, y: 1 },
+			[spacePositionKey("@root")]: { x: 2, y: 2 },
+			[spacePositionKey("@tower/packages")]: { x: 3, y: 3 },
+		});
+		expect(save.lastSpace).toBe("@tower/packages");
+		// Back in the root: lastSpace goes, so the save stays one an engine
+		// from before towers can still read.
+		save = withSpacePosition(save, "@root", { x: 4, y: 4 });
+		expect("lastSpace" in save).toBe(false);
+		expect(save.playerPositions[spacePositionKey("@root")]).toEqual({
+			x: 4,
+			y: 4,
+		});
+		expect(save.playerPositions[spacePositionKey("@tower/packages")]).toEqual({
+			x: 3,
+			y: 3,
+		});
+	});
+
+	it("round-trips lastSpace, and a save without it still parses", () => {
+		const save = withSpacePosition(emptySaveData("w"), "@tower/a", {
+			x: 0,
+			y: 0,
+		});
+		expect(parseSaveData(JSON.parse(JSON.stringify(save)))?.lastSpace).toBe(
+			"@tower/a",
+		);
+		expect(parseSaveData(emptySaveData("w"))?.lastSpace).toBeUndefined();
+		const rootOnly = withSpacePosition(emptySaveData("w"), "@root", {
+			x: 1,
+			y: 1,
+		});
+		expect(Object.keys(rootOnly)).toEqual(Object.keys(emptySaveData("w")));
 	});
 });

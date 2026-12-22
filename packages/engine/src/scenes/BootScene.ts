@@ -14,10 +14,12 @@ import {
 	parseMonsterIndex,
 	parseShowcase,
 	parseSignIndex,
+	parseTowers,
 	SHOWCASE_FILENAME,
 	type Showcase,
 	SIGN_INDEX_FILENAME,
 	type SignEntry,
+	TOWERS_FILENAME,
 	validateManifest,
 	validateShelf,
 } from "@cabn/world-schema";
@@ -135,34 +137,46 @@ export class BootScene extends Phaser.Scene {
 				? Promise.resolve(null)
 				: loadGitMeta(resolveRelativeUrl(historyBase, GIT_META_FILENAME)),
 			loadShowcase(resolveRelativeUrl(worldBase, SHOWCASE_FILENAME)),
-		]).then(([media, extraMonsters, embeds, signs, gitMeta, showcase]) => {
-			if (!this.scene.isActive()) return;
-			perfMark("cabn:boot:sidecars-ready");
-			// Merged here, once, so every scene and HUD piece downstream sees one
-			// `manifest.monsters` and never needs to know monsters.json exists.
-			const manifest = mergeMonsterIndex(baseManifest, extraMonsters);
-			this.scene.start("preload", {
-				manifest,
-				worldBase,
-				returnTo,
+			loadTowers(resolveRelativeUrl(worldBase, TOWERS_FILENAME)),
+		]).then(
+			([
 				media,
-				...(shelfIndex !== undefined ? { shelfIndex } : {}),
+				extraMonsters,
 				embeds,
 				signs,
+				gitMeta,
 				showcase,
-				...(gitMeta
-					? {
-							git: {
-								meta: gitMeta,
-								historyBase,
-								universe: universe
-									? { slug: universe.slug, branch: universe.branch }
-									: null,
-							},
-						}
-					: {}),
-			});
-		});
+				towersJson,
+			]) => {
+				if (!this.scene.isActive()) return;
+				perfMark("cabn:boot:sidecars-ready");
+				// Merged here, once, so every scene and HUD piece downstream sees one
+				// `manifest.monsters` and never needs to know monsters.json exists.
+				const manifest = mergeMonsterIndex(baseManifest, extraMonsters);
+				this.scene.start("preload", {
+					manifest,
+					worldBase,
+					returnTo,
+					media,
+					...(shelfIndex !== undefined ? { shelfIndex } : {}),
+					embeds,
+					signs,
+					showcase,
+					towers: parseTowers(towersJson, baseManifest),
+					...(gitMeta
+						? {
+								git: {
+									meta: gitMeta,
+									historyBase,
+									universe: universe
+										? { slug: universe.slug, branch: universe.branch }
+										: null,
+								},
+							}
+						: {}),
+				});
+			},
+		);
 	}
 
 	private failBoot(file: "world.json" | "shelf.json"): void {
@@ -259,6 +273,17 @@ async function loadShowcase(url: string): Promise<Showcase> {
 		return parseShowcase(await res.json());
 	} catch {
 		return parseShowcase(null);
+	}
+}
+
+/** towers.json: the raw JSON, checked against the manifest by parseTowers; any failure (or no file: a flat world) is null. */
+async function loadTowers(url: string): Promise<unknown> {
+	try {
+		const res = await fetch(url);
+		if (!res.ok) return null;
+		return await res.json();
+	} catch {
+		return null;
 	}
 }
 

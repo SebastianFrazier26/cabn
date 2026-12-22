@@ -89,6 +89,8 @@ export type CabnEvents = {
 	"layer:toggle": { layerId: string };
 	/** WorldScene, the moment it commits to switching layers (before its restart) -> SceneTransitionOverlay. `color` is the layer skin's transition colour (null: the plain fade). */
 	"layer:changed": { layerId: string | null; color: number | null };
+	/** WorldScene is about to restart into another tower space; `label` is the loading panel's line. */
+	"tower:travel": { label: string };
 	/** LayerSaveNotice's "reload from disk" -> WorldScene: refetch that layer file and show it as it is now. */
 	"layer:reload-file": { portalId: string };
 };

@@ -6,6 +6,7 @@ import {
 	type SpaceNode,
 	type Tower,
 	type TowersFile,
+	type WorldManifest,
 } from "@cabn/world-schema";
 import type { TowerStoreys } from "../assetPaths.js";
 
@@ -251,4 +252,93 @@ export function towerStoreysFor(fileCount: number): TowerStoreys {
 	if (fileCount < 100) return 2;
 	if (fileCount < 300) return 3;
 	return 4;
+}
+
+/**
+ * A tower's plot and a space's landing join the space's clearings as
+ * file-less clusters, so the scene's roads, clearings, arch budgets and map
+ * take them like any other; this chunk value marks them (no file to fetch).
+ */
+export const SPACE_NODE_CHUNK = "";
+
+export function isSpaceNode(cluster: Pick<Cluster, "chunk">): boolean {
+	return cluster.chunk === SPACE_NODE_CHUNK;
+}
+
+export interface SpaceManifest {
+	/** The world as one space shows it: its clusters at their positions here (centre first), plots and landing as file-less clusters, roads into towers ending at their doors. */
+	manifest: WorldManifest;
+	/** Plot cluster id -> its tower. */
+	plots: ReadonlyMap<string, Tower>;
+	/** The landing's cluster id in a tower space with no hub of its own; null otherwise. */
+	landingId: string | null;
+}
+
+/** Null for a space the file doesn't have. */
+export function spaceManifest(
+	world: WorldManifest,
+	index: TowerSpaces,
+	spaceId: string,
+): SpaceManifest | null {
+	const view = spaceView(index, world.clusters, spaceId);
+	if (!view) return null;
+	const node = (n: SpaceNode): Cluster => {
+		const tower = n.kind === "tower" ? index.towers.get(n.id) : undefined;
+		return {
+			id: n.id,
+			path: tower?.path ?? view.space.path,
+			label: tower?.label ?? "",
+			pos: n.pos,
+			biome: "meadow",
+			portalIds: [],
+			chunk: SPACE_NODE_CHUNK,
+		};
+	};
+	const landing = view.nodes.find((n) => n.kind === "landing");
+	const plots = new Map<string, Tower>();
+	for (const n of view.nodes) {
+		const tower = n.kind === "tower" ? index.towers.get(n.id) : undefined;
+		if (tower) plots.set(n.id, tower);
+	}
+	const clusters = [
+		...(landing ? [node(landing)] : []),
+		...view.clusters,
+		...view.nodes.filter((n) => n.kind === "tower").map(node),
+	];
+	const here = new Set(view.clusters.map((c) => c.id));
+	const portals = world.portals.filter((p) => here.has(p.clusterId));
+	const portalIds = new Set(portals.map((p) => p.id));
+	const monsters: Monster[] = [];
+	for (const m of world.monsters) {
+		if (m.portalId !== undefined) {
+			if (portalIds.has(m.portalId)) monsters.push(m);
+			continue;
+		}
+		const [from, to] = m.pathId?.split("::") ?? [];
+		if (from === undefined || to === undefined) continue;
+		const road = placeRoad(index, from, to);
+		if (road?.space === spaceId)
+			monsters.push({ ...m, pathId: `${road.from}::${road.to}` });
+	}
+	return {
+		manifest: {
+			...world,
+			clusters,
+			paths: view.paths.map((p) => ({ from: p.from, to: p.to, kind: p.kind })),
+			portals,
+			monsters,
+		},
+		plots,
+		landingId: landing?.id ?? null,
+	};
+}
+
+/** The space a portal's file is in, from the whole world's manifest; null for a portal the world doesn't have. */
+export function spaceOfPortalId(
+	index: TowerSpaces,
+	world: Pick<WorldManifest, "portals">,
+	portalId: string,
+): string | null {
+	const portal = world.portals.find((p) => p.id === portalId);
+	return portal ? spaceOfPortal(index, portal) : null;
 }

@@ -6,7 +6,12 @@ import {
 	buildTowers,
 	HERO_ROOT_MIN_RING_RADIUS_PX,
 } from "@cabn/converter/browser";
-import { parseTowers, ROOT_SPACE_ID } from "@cabn/world-schema";
+import {
+	CABN_VERSION,
+	parseTowers,
+	ROOT_SPACE_ID,
+	type WorldManifest,
+} from "@cabn/world-schema";
 import { describe, expect, it } from "vitest";
 import type { ThroughRoad } from "../src/systems/portalRing.js";
 import {
@@ -14,9 +19,13 @@ import {
 	doorTo,
 	indexTowerSpaces,
 	insideTotals,
+	isSpaceNode,
 	placeRoad,
 	route,
+	SPACE_NODE_CHUNK,
+	spaceManifest,
 	spaceOfCluster,
+	spaceOfPortalId,
 	spaceView,
 	towerStoreysFor,
 } from "../src/systems/towerSpaces.js";
@@ -269,5 +278,130 @@ describe("towerStoreysFor", () => {
 		expect([30, 99, 100, 299, 300, 640].map(towerStoreysFor)).toEqual([
 			2, 2, 3, 3, 4, 4,
 		]);
+	});
+});
+
+/** cabn's world as a WorldManifest: every file a plain portal, one arch monster and two road monsters. */
+function worldManifest(): WorldManifest {
+	return {
+		cabnVersion: CABN_VERSION,
+		meta: {
+			name: "cabn",
+			source: "cabn",
+			generatedAt: "2026-12-22T00:00:00.000Z",
+			fileCount: cabn.portals.length,
+			totalBytes: 0,
+			truncated: false,
+			skippedFiles: 0,
+		},
+		clusters: cabn.clusters,
+		paths: cabn.paths,
+		portals: cabn.portals.map((p) => ({
+			id: p.id,
+			clusterId: p.clusterId,
+			file: {
+				path: p.id,
+				name: p.id,
+				kind: "unknown",
+				bytes: 0,
+				binary: false,
+			},
+			preview: { lines: [], truncated: false },
+			spawns: [],
+		})),
+		monsters: [
+			{
+				id: "m-arch",
+				portalId: "packages/engine/src/systems/archVariant.ts",
+				species: "ghost",
+				error: { code: "LINT", rule: "r", message: "m" },
+				tier: 0,
+			},
+			{
+				id: "m-road-in",
+				pathId: "root::packages--engine",
+				species: "ouroboros",
+				error: { code: "LINT", rule: "r", message: "m" },
+				tier: 0,
+			},
+			{
+				id: "m-road-deep",
+				pathId: "packages--engine::packages--engine--src",
+				species: "ouroboros",
+				error: { code: "LINT", rule: "r", message: "m" },
+				tier: 0,
+			},
+		],
+		allowedEmbedOrigins: [],
+	} as WorldManifest;
+}
+
+describe("spaceManifest", () => {
+	const world = worldManifest();
+
+	it("shows the root with its own clearings first and a plot per tower standing in it", () => {
+		const root = spaceManifest(world, cabn.index, ROOT_SPACE_ID);
+		expect(root?.manifest.clusters[0]?.id).toBe("root");
+		expect([...(root?.plots.keys() ?? [])]).toEqual([
+			"@tower/apps",
+			"@tower/packages",
+			"@tower/tools",
+		]);
+		const plot = root?.manifest.clusters.find(
+			(c) => c.id === "@tower/packages",
+		);
+		expect(plot && isSpaceNode(plot)).toBe(true);
+		expect(plot?.chunk).toBe(SPACE_NODE_CHUNK);
+		expect(plot?.label).toBe("packages");
+		expect(root?.landingId).toBeNull();
+		// The road into packages ends at its door, and so does its monster.
+		expect(root?.manifest.monsters.map((m) => [m.id, m.pathId])).toEqual([
+			["m-road-in", "root::@tower/packages"],
+		]);
+	});
+
+	it("puts a file-less tower's landing first and keeps every portal in exactly one space", () => {
+		const packages = spaceManifest(world, cabn.index, "@tower/packages");
+		expect(packages?.landingId).toBe("@landing/@tower/packages");
+		expect(packages?.manifest.clusters[0]?.id).toBe("@landing/@tower/packages");
+		const seen = new Map<string, string>();
+		for (const space of cabn.file.spaces) {
+			const view = spaceManifest(world, cabn.index, space.id);
+			for (const p of view?.manifest.portals ?? []) {
+				expect(seen.has(p.id)).toBe(false);
+				seen.set(p.id, space.id);
+				expect(view?.manifest.clusters.some((c) => c.id === p.clusterId)).toBe(
+					true,
+				);
+			}
+		}
+		expect(seen.size).toBe(world.portals.length);
+		expect(
+			spaceOfPortalId(
+				cabn.index,
+				world,
+				"packages/engine/src/systems/archVariant.ts",
+			),
+		).toBe("@tower/packages/engine/src/systems");
+		expect(spaceOfPortalId(cabn.index, world, "nope")).toBeNull();
+	});
+
+	it("keeps each monster in the space its arch or road shows in", () => {
+		const systems = spaceManifest(
+			world,
+			cabn.index,
+			"@tower/packages/engine/src/systems",
+		);
+		expect(systems?.manifest.monsters.map((m) => m.id)).toEqual(["m-arch"]);
+		const engine = spaceManifest(world, cabn.index, "@tower/packages/engine");
+		expect(engine?.manifest.monsters.map((m) => m.pathId)).toEqual([
+			"packages--engine::@tower/packages/engine/src",
+		]);
+		// The view's roads all join clusters the view has.
+		const ids = new Set(engine?.manifest.clusters.map((c) => c.id));
+		for (const p of engine?.manifest.paths ?? []) {
+			expect(ids.has(p.from) && ids.has(p.to)).toBe(true);
+		}
+		expect(spaceManifest(world, cabn.index, "@tower/nope")).toBeNull();
 	});
 });

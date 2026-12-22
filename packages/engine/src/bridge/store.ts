@@ -107,6 +107,8 @@ export interface NearWebPortal {
 
 export interface CabnState {
 	worldMap: WorldMapSummary | null;
+	/** The tower spaces from the root down to the one the player is in (its last entry); null for a world without towers. */
+	spaceTrail: readonly { id: string; label: string }[] | null;
 	mapOpen: boolean;
 	visitedClusterIds: string[];
 	mode: CabnMode;
@@ -278,6 +280,7 @@ export interface GuideNpcSummary {
 
 export interface CabnActions {
 	setWorldMap(worldMap: WorldMapSummary | null): void;
+	setSpaceTrail(trail: readonly { id: string; label: string }[] | null): void;
 	setMapOpen(open: boolean): void;
 	setVisitedClusterIds(ids: string[]): void;
 	/** Clears world HUD/search metadata on shelf entry without discarding the bag or file buffer. */
@@ -388,6 +391,7 @@ export type CabnStore = CabnState & CabnActions;
 
 const initialState: CabnState = {
 	worldMap: null,
+	spaceTrail: null,
 	mapOpen: false,
 	visitedClusterIds: [],
 	mode: "world",
@@ -477,9 +481,11 @@ export function createCabnStore(): StoreApi<CabnStore> {
 					get().signDraft === null,
 			}),
 		setVisitedClusterIds: (visitedClusterIds) => set({ visitedClusterIds }),
+		setSpaceTrail: (spaceTrail) => set({ spaceTrail }),
 		clearWorldContext: () =>
 			set({
 				worldMap: null,
+				spaceTrail: null,
 				mapOpen: false,
 				visitedClusterIds: [],
 				activeClusterId: null,

@@ -47,6 +47,13 @@ export function travelLabel(
 		: "Stepping home through the rift…";
 }
 
+/** The tower loading lines: in through a door, or down the stairs to the space it stands in. */
+export function towerLabel(direction: "in" | "out", label: string): string {
+	return direction === "in"
+		? `Climbing into ${label}…`
+		: `Climbing down to ${label}…`;
+}
+
 export function layerLabel(layerLabel: string | null): string {
 	return layerLabel
 		? `Revealing the ${layerLabel} layer…`
@@ -98,7 +105,11 @@ export class SceneLoadCoordinator {
 		this.bus.on("world:return-to-shelf", onReturn);
 		this.bus.on("universe:travel", onTravel);
 		this.bus.on("layer:changed", onLayer);
+		const onTower = ({ label }: CabnEvents["tower:travel"]) =>
+			this.expect(label, this.cabinDelay());
+		this.bus.on("tower:travel", onTower);
 		return () => {
+			this.bus.off("tower:travel", onTower);
 			this.bus.off("shelf:enter-world", onEnterWorld);
 			this.bus.off("world:return-to-shelf", onReturn);
 			this.bus.off("universe:travel", onTravel);

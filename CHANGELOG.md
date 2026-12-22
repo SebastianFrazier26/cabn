@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-22 — Folders as towers, part 4: walking into them
+
+- **A world with `towers.json` shows one space at a time.** The root shows its own clearings
+  and a tower on a plot for each folder the converter made a tower (2-4 storeys by size; roof,
+  banner and waving flag in the world's colour, brightened from the muted world tint by
+  `towerTint` in `systems/theme.ts`). Enter at the door (or a click on it) climbs in, behind the
+  loading card ("Climbing into packages…"); inside is a castle hall: flagstone floors, the
+  stairwell landing where the bonfire would be, and along the top a wall of arched windows with
+  clouds and dragons drifting past, torches and banners. Enter or Esc at the landing climbs back
+  down to just outside the tower's door. Towers nest.
+- **A walk asked for in another space goes there first**: the orb, the map, the spyglass and the
+  pet's "review in spellbook" restart straight into the space the file is in and carry on with
+  the walk (or open the file).
+- **The save keeps a spot per space and the space the player was last in**, so a reload comes back
+  inside the same tower (`lastSpace`, an optional save field: an older engine starts such a
+  save fresh, as with `guideTalked`).
+- The guide and the rift stay in the root. Inside towers there are no scatter props, flowers or
+  decals. A world without towers, and any world while a layer shows, is the flat world as
+  before (layers inside spaces come later).
+- `@cabn/demo`'s `towers.spec.ts` builds a small towered world and runs it under `cabn serve`.
+
 ## 2026-12-22 — Folders as towers, part 3: the art
 
 - **Tower art, generated like the rest of the world art** (`tools/asset-pipeline`'s
