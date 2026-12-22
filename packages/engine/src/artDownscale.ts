@@ -28,7 +28,7 @@ export const ART_DOWNSCALE = {
 	guideNpc: 4,
 	/** Pet strips, 256 px frames drawn 32 px. */
 	pet: 4,
-	/** The .seyn signpost, 384x512 drawn 48x64. */
+	/** The .seyn signpost, 384x512 drawn 48x64; the arch-group waymarkers' 384x512 frames drawn 42x56. */
 	signpost: 4,
 	/** Wizard tower and shelf cabin at 0.14: 7.1 texels per px. */
 	landmark: 2,
@@ -53,7 +53,7 @@ const RULES: readonly (readonly [RegExp, number])[] = [
 	[/^npc_guide_strip_soft\.webp$/, ART_DOWNSCALE.guideNpc],
 	[/^pet_[a-z]+_strip_soft\.webp$/, ART_DOWNSCALE.pet],
 	[/^pet_[a-z]+_portrait_soft\.webp$/, ART_DOWNSCALE.petPortrait],
-	[/^prop_seyn_sign_soft\.webp$/, ART_DOWNSCALE.signpost],
+	[/^prop_(seyn_sign|group_signs)_soft\.webp$/, ART_DOWNSCALE.signpost],
 	[/^(wizard_tower|prop_shelf_cabin)_soft\.webp$/, ART_DOWNSCALE.landmark],
 	[/^bonfire_frame\d_soft\.webp$/, ART_DOWNSCALE.bonfire],
 	[

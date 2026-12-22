@@ -19,6 +19,7 @@ import { LAYER_FALLBACK_COLOR } from "../systems/worldLayer.js";
 import {
 	mapClearings,
 	mapProjection,
+	mergeOverlappingClearings,
 	pixelDiscPoints,
 	placeMapLabels,
 	roadMonsters,
@@ -275,10 +276,11 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 							</Suspense>
 						)}
 						<p style={{ padding: "0 12px", fontSize: 12 }}>
-							Gold: you · each clearing shows how many files it holds · red:
-							undefeated monsters · violet diamond: the rift (git history) ·
-							bright clearings: visited. Select a clearing or a file to walk
-							there.
+							Gold: you · each clearing shows how many files it holds (clearings
+							too close to tell apart share one marker) · red: undefeated
+							monsters, with their count · violet diamond: the rift (git
+							history) · bright clearings: visited. Select a clearing or a file
+							to walk there.
 						</p>
 						<fieldset
 							aria-label="Map destinations"
@@ -356,22 +358,24 @@ function MapDrawing({
 		() => mapProjection(map, width, height),
 		[map, width, height],
 	);
-	const clearings = useMemo(
-		() =>
+	const clearings = useMemo(() => {
+		const radiusFor = (portalCount: number) =>
+			large
+				? portalCount > 0
+					? Math.min(13, 7.5 + 0.9 * Math.sqrt(portalCount))
+					: 5
+				: portalCount > 0
+					? 4
+					: 3;
+		return mergeOverlappingClearings(
 			mapClearings(map, defeated, highlight).map((c) => ({
 				...c,
 				center: project(c.pos),
-				r: large
-					? c.portalCount > 0
-						? Math.min(13, 7.5 + 0.9 * Math.sqrt(c.portalCount))
-						: 5
-					: c.portalCount > 0
-						? 4
-						: 3,
-				weight: c.portalCount,
 			})),
-		[map, defeated, highlight, project, large],
-	);
+			radiusFor,
+			new Set(visited),
+		).map((c) => ({ ...c, weight: c.portalCount }));
+	}, [map, defeated, highlight, project, large, visited]);
 	const labels = useMemo(
 		() => (large ? placeMapLabels(clearings) : []),
 		[clearings, large],
@@ -442,7 +446,7 @@ function MapDrawing({
 				);
 			})}
 			{clearings.map((c) => {
-				const isVisited = visited.includes(c.id);
+				const isVisited = c.visited;
 				const { x, y } = c.center;
 				const walkTo = c.firstPortalId;
 				return (
@@ -467,6 +471,8 @@ function MapDrawing({
 						<polygon
 							data-testid={large ? "map-cluster" : undefined}
 							data-cluster-id={c.id}
+							data-cluster-ids={JSON.stringify(c.clusterIds)}
+							data-walk-to={walkTo ?? undefined}
 							data-portal-count={c.portalCount}
 							data-layer={c.layer ? "" : undefined}
 							points={pixelDiscPoints(x, y, c.r, px)}
@@ -485,7 +491,7 @@ function MapDrawing({
 							}
 						>
 							<title>
-								{c.label}: {c.portalCount}{" "}
+								{c.labels.join(", ")}: {c.portalCount}{" "}
 								{c.portalCount === 1 ? "file" : "files"}
 								{c.monsters > 0
 									? `, ${c.monsters} ${c.monsters === 1 ? "monster" : "monsters"}`
@@ -505,20 +511,13 @@ function MapDrawing({
 								{c.portalCount}
 							</text>
 						)}
-						{/* A pip, not a number: per-clearing monster counts were most of
-						    the map's remaining noise; the tooltip still gives the count. */}
 						{c.monsters > 0 && (
-							<rect
-								data-testid={large ? "map-monster" : undefined}
-								data-monsters={c.monsters}
-								x={x + c.r * 0.7 - (large ? 1 : 0)}
-								y={y - c.r * 0.7 - (large ? 5 : 2)}
-								width={large ? 6 : 3}
-								height={large ? 6 : 3}
-								fill={ink.monster}
-								stroke={large ? ink.edge : undefined}
-								strokeWidth={large ? 1 : 0}
-								style={{ pointerEvents: "none" }}
+							<MonsterPip
+								x={x + c.r * 0.75}
+								y={y - c.r * 0.75}
+								count={c.monsters}
+								large={large}
+								ink={ink}
 							/>
 						)}
 					</g>
@@ -580,6 +579,64 @@ function MapDrawing({
 				})()}
 			<PlayerMarker store={store} project={project} large={large} />
 		</svg>
+	);
+}
+
+/**
+ * The red monster marker with its count inside (2026-12-22 owner ruling,
+ * replacing the bare pip): a pixel disc sized to the digits, so "12" fits as
+ * well as "3"; over 99 reads "99+". The minimap keeps the bare pip: at its
+ * scale a number is unreadable and the disc outgrew the clearing it marks.
+ */
+function MonsterPip({
+	x,
+	y,
+	count,
+	large,
+	ink,
+}: {
+	x: number;
+	y: number;
+	count: number;
+	large: boolean;
+	ink: typeof MEADOW_INK;
+}): React.ReactElement {
+	if (!large)
+		return (
+			<rect
+				x={x}
+				y={y - 2}
+				width={3}
+				height={3}
+				fill={ink.monster}
+				style={{ pointerEvents: "none" }}
+			/>
+		);
+	const text = count > 99 ? "99+" : String(count);
+	const r = 4 + 2.5 * text.length;
+	return (
+		<g
+			data-testid="map-monster"
+			data-monsters={count}
+			style={{ pointerEvents: "none" }}
+		>
+			<polygon
+				points={pixelDiscPoints(x, y, r, 2)}
+				fill={ink.monster}
+				stroke={ink.edge}
+				strokeWidth={1}
+			/>
+			<text
+				x={x}
+				y={y + 3}
+				textAnchor="middle"
+				fontSize={9}
+				fill={ink.label}
+				style={{ fontFamily: "var(--cabn-font-display)" }}
+			>
+				{text}
+			</text>
+		</g>
 	);
 }
 

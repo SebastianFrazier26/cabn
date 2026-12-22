@@ -268,3 +268,108 @@ export function pixelDiscPoints(
 	}
 	return [...right, ...left].join(" ");
 }
+
+/** A map marker standing for one clearing, or for several whose discs overlapped at this zoom. */
+export interface MergedClearing extends MapClearing {
+	/** Every clearing it stands for, the representative first. */
+	clusterIds: string[];
+	labels: string[];
+	center: Position;
+	r: number;
+	/** Visited only when every clearing in it is. */
+	visited: boolean;
+}
+
+/**
+ * Merges clearing markers whose discs would overlap on the drawn map
+ * (2026-12-22 owner ruling: on the zoomed-out map, overlapping markers become
+ * one with the combined count). Repeatedly joins the most-overlapping pair,
+ * then re-checks, since a merged disc is larger and sits between its parts.
+ * The representative (whose id, label and walk target the marker keeps) is
+ * the root, else the clearing with the most files. A merged disc stands at
+ * its clearings' file-weighted centre with the radius `radiusFor` gives the
+ * combined count. Pure and deterministic for one projection.
+ */
+export function mergeOverlappingClearings(
+	clearings: readonly (MapClearing & { center: Position })[],
+	radiusFor: (portalCount: number) => number,
+	visited: ReadonlySet<string> = new Set(),
+	minGapPx = 1,
+): MergedClearing[] {
+	type Group = {
+		members: (MapClearing & { center: Position })[];
+		center: Position;
+		r: number;
+	};
+	const rank = (c: MapClearing) => [Number(c.id === "root"), c.portalCount];
+	const better = (a: MapClearing, b: MapClearing) => {
+		const [ra, ca] = rank(a);
+		const [rb, cb] = rank(b);
+		return (
+			(ra ?? 0) - (rb ?? 0) || (ca ?? 0) - (cb ?? 0) || (a.id < b.id ? 1 : -1)
+		);
+	};
+	const groups: Group[] = clearings.map((c) => ({
+		members: [c],
+		center: c.center,
+		r: radiusFor(c.portalCount),
+	}));
+	for (;;) {
+		let pick: [number, number] | null = null;
+		let most = 0;
+		for (let i = 0; i < groups.length; i++)
+			for (let j = i + 1; j < groups.length; j++) {
+				const a = groups[i];
+				const b = groups[j];
+				if (!a || !b) continue;
+				const overlap =
+					a.r +
+					b.r +
+					minGapPx -
+					Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y);
+				if (overlap > most) {
+					most = overlap;
+					pick = [i, j];
+				}
+			}
+		if (!pick) break;
+		const [i, j] = pick;
+		const members = [
+			...(groups[i]?.members ?? []),
+			...(groups[j]?.members ?? []),
+		];
+		const weight = (c: MapClearing) => Math.max(1, c.portalCount);
+		const total = members.reduce((sum, c) => sum + weight(c), 0);
+		groups[i] = {
+			members,
+			center: {
+				x: members.reduce((sum, c) => sum + c.center.x * weight(c), 0) / total,
+				y: members.reduce((sum, c) => sum + c.center.y * weight(c), 0) / total,
+			},
+			r: radiusFor(members.reduce((sum, c) => sum + c.portalCount, 0)),
+		};
+		groups.splice(j, 1);
+	}
+	return groups.map(({ members, center, r }) => {
+		const sorted = [...members].sort((a, b) => better(b, a));
+		const head = sorted[0] as MapClearing & { center: Position };
+		return {
+			id: head.id,
+			label: head.label,
+			pos: head.pos,
+			...(sorted.some((c) => c.layer) ? { layer: true as const } : {}),
+			portalCount: sorted.reduce((sum, c) => sum + c.portalCount, 0),
+			firstPortalId:
+				head.firstPortalId ??
+				sorted.find((c) => c.firstPortalId !== null)?.firstPortalId ??
+				null,
+			monsters: sorted.reduce((sum, c) => sum + c.monsters, 0),
+			changed: sorted.flatMap((c) => c.changed),
+			clusterIds: sorted.map((c) => c.id),
+			labels: sorted.map((c) => c.label),
+			center,
+			r,
+			visited: sorted.every((c) => visited.has(c.id)),
+		};
+	});
+}

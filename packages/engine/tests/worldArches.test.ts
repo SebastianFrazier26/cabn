@@ -6,6 +6,7 @@ import {
 	HERO_ROOT_MIN_RING_RADIUS_PX,
 } from "@cabn/converter/browser";
 import { describe, expect, it } from "vitest";
+import { archVariantFor } from "../src/systems/archVariant.js";
 import {
 	type ThroughRoad,
 	WEB_INNER_MIN_RADIUS_PX,
@@ -62,7 +63,13 @@ function world(name: string) {
 				.map(road)
 				.filter((r): r is ThroughRoad => r !== null),
 		heroPortalId: hero,
-		variantOf: () => "generic",
+		// The file's own type, as WorldScene reads it, so the group gaps open.
+		variantOf: (id) =>
+			archVariantFor({
+				name: id.slice(id.lastIndexOf("/") + 1),
+				kind: "code",
+				binary: false,
+			}),
 		sizes: SIZES,
 	});
 	return { clusters, paths, arches, road };
@@ -126,6 +133,28 @@ describe.each(["cabn", "safeascent"])("the %s world's arches", (name) => {
 			}
 		}
 		expect(min).toBeGreaterThanOrEqual(SIZES.archSlotPx);
+	});
+
+	it("stand a group signpost only in a real gap: inside the budget, clear of every arch", () => {
+		let signs = 0;
+		for (const c of clusters) {
+			const laid = arches.get(c.id);
+			if (!laid) continue;
+			for (const sign of laid.groupSigns) {
+				signs++;
+				expect(
+					Math.hypot(sign.pos.x - c.pos.x, sign.pos.y - c.pos.y),
+				).toBeLessThanOrEqual(laid.budget + 1e-6);
+				for (const p of laid.positions.values())
+					expect(
+						Math.hypot(p.x - sign.pos.x, p.y - sign.pos.y),
+					).toBeGreaterThanOrEqual(
+						((SIZES.archSlotPx + sign.widthPx) / 2) * CHORD,
+					);
+			}
+		}
+		// Both worlds have clearings roomy enough to open some gaps.
+		expect(signs).toBeGreaterThan(5);
 	});
 
 	it("keep arches off every road and off each other", () => {

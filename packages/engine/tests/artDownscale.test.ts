@@ -12,6 +12,10 @@ import {
 	PET_SCALE,
 } from "../src/assetPaths.js";
 import {
+	GROUP_SIGN_H,
+	GROUP_SIGN_SHEET_ROWS,
+} from "../src/render/groupSigns.js";
+import {
 	BONFIRE_RAW_SIZE_PX,
 	BONFIRE_SCALE,
 	MONSTER_FILE_SIZE,
@@ -122,6 +126,14 @@ function cases(): [string, number, "canvas" | "dom"][] {
 		[
 			"prop_seyn_sign_soft.webp",
 			larger("prop_seyn_sign_soft.webp") / 64,
+			"canvas",
+		],
+		// Arch-group waymarkers: 3 rows of frames, each drawn 56 px tall.
+		[
+			"prop_group_signs_soft.webp",
+			webpSize("prop_group_signs_soft.webp").height /
+				GROUP_SIGN_SHEET_ROWS /
+				GROUP_SIGN_H,
 			"canvas",
 		],
 		// Hotbar slot 40 px; the wand also fills the 96 px cast backdrop.

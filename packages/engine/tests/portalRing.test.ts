@@ -2,6 +2,8 @@ import * as converter from "@cabn/converter/browser";
 import { describe, expect, it } from "vitest";
 import {
 	clusterBudgetRadius,
+	GROUP_GAP_SLOTS,
+	GROUP_SIGN_MIN_SLOTS,
 	layoutPortalRing,
 	layoutPortalWeb,
 	type PortalRing,
@@ -299,6 +301,128 @@ describe("layoutPortalWeb", () => {
 				(inner ?? 0) / ((outer ?? 0) + (inner ?? 0)) - ratio / (1 + ratio),
 			),
 		).toBeLessThan(0.05);
+	});
+
+	describe("group gaps (2026-12-22)", () => {
+		const kinds = (sizes: number[]) =>
+			sizes.flatMap((n, k) => Array.from({ length: n }, () => `k${k}`));
+		/** Along-the-ring distance between consecutive arches of one ring, px. */
+		const steps = (web: PortalWeb, ring: number) => {
+			const angles = web.ringAngles[ring] ?? [];
+			const radius = web.ringRadii[ring] ?? 0;
+			return angles.map(
+				(a, i) =>
+					angularDistance(a, angles[(i + 1) % angles.length] ?? a) * radius,
+			);
+		};
+
+		it("opens a gap with room for a signpost where a roomy ring changes kind, arches still a slot apart", () => {
+			const groups = kinds([3, 2, 3]);
+			const web = layoutPortalWeb(8, [], center, [], 600, SIZES, groups);
+			expect(web.ringRadii).toEqual([600]);
+			expect(web.groupGaps.map((g) => g.next)).toEqual([3, 5, 0]);
+			for (const gap of web.groupGaps) {
+				expect(gap.radius).toBe(600);
+				expect(gap.widthPx).toBeCloseTo(SIZES.archSlotPx * GROUP_GAP_SLOTS);
+			}
+			const s = steps(web, 0);
+			const boundary = [2, 4, 7];
+			const inGroup = s.filter((_, i) => !boundary.includes(i));
+			const across = s.filter((_, i) => boundary.includes(i));
+			for (const d of inGroup)
+				expect(d).toBeGreaterThanOrEqual(SIZES.archSlotPx - 1e-6);
+			for (const d of across)
+				expect(d - (inGroup[0] ?? 0)).toBeCloseTo(
+					SIZES.archSlotPx * GROUP_GAP_SLOTS,
+				);
+			// The first arch still stands at the top.
+			expect(web.arches[0]?.angle).toBeCloseTo(deg(270));
+		});
+
+		it("stands each signpost in the middle of its gap, on the ring", () => {
+			const web = layoutPortalWeb(
+				8,
+				[],
+				center,
+				[],
+				600,
+				SIZES,
+				kinds([3, 2, 3]),
+			);
+			const angles = web.ringAngles[0] ?? [];
+			for (const gap of web.groupGaps) {
+				const before = angles[(gap.next + 7) % 8] ?? 0;
+				const after = angles[gap.next] ?? 0;
+				expect(angularDistance(gap.angle, before)).toBeCloseTo(
+					angularDistance(gap.angle, after),
+				);
+			}
+		});
+
+		it("never moves an arch nearer a path or a road, or the web past its budget", () => {
+			const paths = [deg(0), deg(200)];
+			const roads = [
+				{
+					from: { x: center.x - 3000, y: center.y + 500 },
+					to: { x: center.x + 3000, y: center.y + 600 },
+				},
+			];
+			const groups = kinds([4, 5, 1, 6, 4]);
+			const r = budget(20, paths, roads) + 200;
+			const web = layoutPortalWeb(20, paths, center, roads, r, SIZES, groups);
+			expect(web.groupGaps.length).toBeGreaterThan(0);
+			expect(web.arches).toHaveLength(20);
+			for (const a of web.arches) expect(a.radius).toBeLessThanOrEqual(r);
+			expect(closest(web, roads)).toBeGreaterThanOrEqual(
+				REQUIRED_CLEARANCE - SAMPLING,
+			);
+			expect(closest(web, pathRoads(paths))).toBeGreaterThanOrEqual(
+				REQUIRED_CLEARANCE * CHORD,
+			);
+			expect(minGap(web)).toBeGreaterThanOrEqual(SIZES.archSlotPx * CHORD);
+			expect(
+				layoutPortalWeb(20, paths, center, roads, r, SIZES, groups),
+			).toEqual(web);
+		});
+
+		it("keeps a packed web's rings and spacing, and signs only the gaps that open", () => {
+			const paths = [deg(90)];
+			const r = budget(40, paths, []);
+			const plain = layoutPortalWeb(40, paths, center, [], r, SIZES);
+			const tight = plain.ringAngles.map((_, k) =>
+				Math.min(...steps(plain, k)),
+			);
+			// Precondition: the budget packs at least one ring a slot apart.
+			expect(Math.min(...tight)).toBeLessThan(SIZES.archSlotPx * 1.05);
+			const grouped = layoutPortalWeb(
+				40,
+				paths,
+				center,
+				[],
+				r,
+				SIZES,
+				kinds([20, 20]),
+			);
+			expect(grouped.ringRadii).toEqual(plain.ringRadii);
+			expect(grouped.arches.map((a) => a.radius)).toEqual(
+				plain.arches.map((a) => a.radius),
+			);
+			expect(minGap(grouped)).toBeGreaterThanOrEqual(SIZES.archSlotPx * CHORD);
+			for (const gap of grouped.groupGaps)
+				expect(gap.widthPx).toBeGreaterThanOrEqual(
+					SIZES.archSlotPx * GROUP_SIGN_MIN_SLOTS,
+				);
+		});
+
+		it("is today's layout for one kind, or no kinds given", () => {
+			const paths = [deg(30), deg(150)];
+			const r = budget(14, paths, []) + 100;
+			const plain = layoutPortalWeb(14, paths, center, [], r, SIZES);
+			expect(plain.groupGaps).toEqual([]);
+			expect(
+				layoutPortalWeb(14, paths, center, [], r, SIZES, kinds([14])),
+			).toEqual(plain);
+		});
 	});
 
 	it("keeps a hero root's inner rings off the hero arch", () => {

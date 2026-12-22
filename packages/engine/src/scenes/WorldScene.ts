@@ -71,6 +71,12 @@ import {
 } from "../render/effects.js";
 import { bakeClusterGroundTile } from "../render/groundBaker.js";
 import { bakeGroundFieldChunk, CHUNK_SIZE_PX } from "../render/groundField.js";
+import {
+	drawGroupSigns,
+	GROUP_SIGN_H,
+	GROUP_SIGN_W,
+	groupSignFeet,
+} from "../render/groupSigns.js";
 import { GUIDE_INTERACT_RADIUS, GuideNpc } from "../render/guideNpc.js";
 import type { LightPoolOptions } from "../render/lightPools.js";
 import { MonsterOrbits } from "../render/monsterOrbit.js";
@@ -234,7 +240,7 @@ import {
 } from "../systems/sceneTransition.js";
 import { subtleTint, type Theme, themeFromSeed } from "../systems/theme.js";
 import { activeFocusOwner } from "../systems/uiFocus.js";
-import { layoutWorldArches } from "../systems/worldArches.js";
+import { type GroupSign, layoutWorldArches } from "../systems/worldArches.js";
 import {
 	type ActiveWorldLayer,
 	DEFAULT_SKIN,
@@ -471,6 +477,8 @@ export class WorldScene extends Phaser.Scene {
 	private clustersById = new Map<string, Cluster>();
 	private portalsById = new Map<string, Portal>();
 	private portalWorldPos = new Map<string, Position>();
+	/** Waymarkers in the gaps between a clearing's arch groups, set by computePortalPositions(). */
+	private groupSigns: GroupSign[] = [];
 	private portalRingRadii = new Map<string, number>();
 	private drawnGroundRadii = new Map<string, { x: number; y: number }>();
 	private clearingRadiiY = new Map<string, number>();
@@ -766,6 +774,11 @@ export class WorldScene extends Phaser.Scene {
 		perfMark("cabn:world:edge-scenery-baked");
 		this.drawClusters();
 		this.drawPortals();
+		// A sign whose group a layer hides would stand by nothing.
+		drawGroupSigns(
+			this,
+			this.groupSigns.filter((sign) => this.portalsById.has(sign.portalId)),
+		);
 		this.drawEditedMarkers();
 		perfMark("cabn:world:bake-end");
 		this.monsterOrbits = new MonsterOrbits(this, prefersReducedMotion(), {
@@ -901,6 +914,8 @@ export class WorldScene extends Phaser.Scene {
 				return { x: prop.x, y: prop.y, radius: Math.max(fp.w, fp.h) * 0.4 };
 			});
 		obstacles.push({ x: spawn.x, y: spawn.y, radius: 40 });
+		for (const sign of this.groupSigns)
+			obstacles.push({ ...groupSignFeet(sign), radius: GROUP_SIGN_W });
 		if (this.guideNpc)
 			obstacles.push({
 				x: this.guideNpc.pos.x,
@@ -1549,14 +1564,23 @@ export class WorldScene extends Phaser.Scene {
 		// Every clearing's arches and already-planned props, not just this
 		// clearing's own: neighbouring clearings overlap, and clusterExclusions
 		// only knows its own portals.
-		const archBoxes: CenteredBox[] = [...this.portalWorldPos.values()].map(
-			(pos) => ({
+		const archBoxes: CenteredBox[] = [
+			...[...this.portalWorldPos.values()].map((pos) => ({
 				x: pos.x,
 				y: pos.y,
 				w: PORTAL_ARCH_DISPLAY_SIZE * ARCH_STONE_WIDTH_RATIO,
 				h: PORTAL_ARCH_DISPLAY_SIZE,
+			})),
+			...this.groupSigns.map((sign) => {
+				const feet = groupSignFeet(sign);
+				return {
+					x: feet.x,
+					y: feet.y - GROUP_SIGN_H / 2,
+					w: GROUP_SIGN_W,
+					h: GROUP_SIGN_H,
+				};
 			}),
-		);
+		];
 		const plannedBoxes: CenteredBox[] = [];
 		for (const cluster of this.manifest.clusters) {
 			const { x: radiusX, y: radiusY } = this.drawnGround(cluster);
@@ -2139,6 +2163,7 @@ export class WorldScene extends Phaser.Scene {
 				p.file,
 			]),
 		);
+		this.groupSigns = [];
 		const arches = layoutWorldArches({
 			clusters: this.manifest.clusters,
 			ringPaths: (id) => this.ringPaths(id),
@@ -2168,6 +2193,7 @@ export class WorldScene extends Phaser.Scene {
 				),
 			);
 			for (const [id, pos] of laid.positions) this.portalWorldPos.set(id, pos);
+			this.groupSigns.push(...laid.groupSigns);
 			if (cluster === root && this.heroPortalId !== null) {
 				this.heroAngleRad = heroAngle(laid.pathAngles);
 				this.portalWorldPos.set(

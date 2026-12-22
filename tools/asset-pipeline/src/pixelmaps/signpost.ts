@@ -27,13 +27,13 @@ const LEGEND: Record<string, number> = {
 	k: 4, // moss shadow
 };
 
-type Grid = string[][];
+export type Grid = string[][];
 
-function blank(w: number, h: number): Grid {
+export function blank(w: number, h: number): Grid {
 	return Array.from({ length: h }, () => Array.from({ length: w }, () => "."));
 }
 
-function paint(g: Grid, x: number, y: number, ch: string): void {
+export function paint(g: Grid, x: number, y: number, ch: string): void {
 	const row = g[y];
 	if (row && x >= 0 && x < row.length) row[x] = ch;
 }
@@ -94,7 +94,7 @@ function drawSign(g: Grid): void {
 	}
 }
 
-function outline(g: Grid): void {
+export function outline(g: Grid): void {
 	const h = g.length;
 	const w = g[0]?.length ?? 0;
 	const edge: [number, number][] = [];

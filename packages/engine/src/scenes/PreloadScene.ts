@@ -52,6 +52,7 @@ import {
 	WORLD_FOUNTAIN_KEY,
 	WORLD_FOUNTAIN_PATH,
 } from "../assetPaths.js";
+import { preloadGroupSigns } from "../render/groupSigns.js";
 import { preloadGuideNpcAssets } from "../render/guideNpc.js";
 import { preloadSignAssets } from "../render/signposts.js";
 import { perfMark } from "../systems/perfMarks.js";
@@ -213,6 +214,7 @@ export class PreloadScene extends Phaser.Scene {
 		this.load.image(SHELF_CABIN_KEY, assetUrl(SHELF_CABIN_PATH));
 		preloadGuideNpcAssets(this.load);
 		preloadSignAssets(this.load);
+		preloadGroupSigns(this.load);
 		this.load.image(FX_SPARK_KEY, assetUrl(FX_SPARK_PATH));
 		for (const [key, path] of atmosphereAssetEntries()) {
 			this.load.image(key, assetUrl(path));
