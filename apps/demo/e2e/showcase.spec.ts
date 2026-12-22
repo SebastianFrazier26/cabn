@@ -64,16 +64,18 @@ test("showcase: cabin card on approach, hero site live at spawn", async ({
 	await page.waitForTimeout(1500);
 
 	// The sample world (north) has no showcase info: no card.
-	// walkToward can stop "near enough" (up to 120px off) on a loaded machine,
-	// outside the card's approach range.
-	await standWithin(page, { x: 0, y: -380 }, 40);
+	// The card shows within CABIN_CARD_RADIUS (170) of a cabin. walkToward
+	// alone can stop up to 120px off on a loaded machine, and a tight window
+	// never converges there (each key burst moves ~80px), so: rest within
+	// 80px of a spot 70px short of the cabin, at most 150px out.
+	await standWithin(page, { x: 0, y: -410 }, 80);
 	await expect
 		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
 		.toBe("sample-project");
 	await expect(page.getByTestId("shelf-world-card")).toHaveCount(0);
 
 	// The notes world (south) does.
-	await standWithin(page, { x: 0, y: 380 }, 40);
+	await standWithin(page, { x: 0, y: 410 }, 80);
 	await expect
 		.poll(async () => (await state(page))?.nearShelfWorld?.id ?? null)
 		.toBe("notes-vault");

@@ -245,17 +245,24 @@ export async function standWithin(
 ): Promise<{ x: number; y: number } | undefined> {
 	const deadline = Date.now() + scaled(options.maxMs ?? 90_000);
 	let burstMs = 100;
+	let attempts = 0;
 	let pos: { x: number; y: number } | undefined;
+	const until = options.until ? { until: options.until } : {};
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return pos;
 		await waitUntilStill(page);
 		pos = (await getStoreState(page))?.playerPos;
 		if (pos && Math.hypot(target.x - pos.x, target.y - pos.y) <= radiusPx)
 			return pos;
-		await walkToward(page, target, radiusPx / 2, {
-			burstMs,
-			...(options.until ? { until: options.until } : {}),
-		});
+		// Under heavy load one key burst carries the player ~80px whatever its
+		// length (the hold lasts as long as the CDP round trip), so a window
+		// narrower than that never converges by keys; seen oscillating for the
+		// whole budget 60px from a cabin. From the third try, click the spot
+		// instead: the click-walker stops on arrival. A target that is itself
+		// clickable needs `until`, as for the keyboard walk's handover.
+		if (++attempts >= 3)
+			await clickWalkToward(page, target, radiusPx / 2, until);
+		else await walkToward(page, target, radiusPx / 2, { burstMs, ...until });
 		burstMs = Math.max(30, burstMs / 2);
 	}
 	throw new Error(
@@ -301,13 +308,28 @@ export async function clickWalkToward(
 			await page.waitForTimeout(500);
 			continue;
 		}
-		// The camera stops at the shelf's or world's edge, so on a big viewport
-		// the player is often off the canvas centre.
+		// The player is not always at the canvas centre: at 1920x1200 the
+		// shelf camera has been seen parked at y 51..1208 for a whole test
+		// while the player stood at the north cabin (y -480), off the canvas.
+		// A click can't reach them there, so nudge with keys instead.
 		const at = (await playerOnScreen(page, box)) ?? {
 			x: box.x + box.width / 2,
 			y: box.y + box.height / 2,
 			scale: 1,
 		};
+		const offCanvas =
+			at.x < box.x ||
+			at.x > box.x + box.width ||
+			at.y < box.y ||
+			at.y > box.y + box.height;
+		if (offCanvas) {
+			const keys: string[] = [];
+			if (Math.abs(dx) > 4) keys.push(dx > 0 ? "ArrowRight" : "ArrowLeft");
+			if (Math.abs(dy) > 4) keys.push(dy > 0 ? "ArrowDown" : "ArrowUp");
+			await holdKeys(page, keys, 60);
+			await page.waitForTimeout(500);
+			continue;
+		}
 		const k = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
 		const clamp = (v: number, lo: number, size: number) =>
 			Math.min(lo + size - 40, Math.max(lo + 40, v));

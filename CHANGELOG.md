@@ -22,12 +22,20 @@
 - `signs.spec`'s internal-link walk to the docs fountain had a fixed 20s poll that failed under
   load with the player ~945px out and still walking. It now waits while the player moves (90s
   cap) and fails only when they stop short, saying where, like `map.spec`'s marker walk.
-- `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`;
-  a "near enough" stop left the player outside the sample cabin's approach range once in 3.
+- `showcase.spec`'s two approach walks (the card check beside each cabin) use `standWithin`,
+  resting within 80px of a spot 70px short of the cabin (the card shows within 170px); a "near
+  enough" stop left the player outside the card's range once in 3.
+- `standWithin` switches to click-walking from its third try. Under heavy load one key burst
+  carries the player ~80px whatever its length, so a window narrower than that never converges
+  by keys (seen oscillating 60px from the cabin for the whole budget). Clickable targets pass
+  `until` as before.
 - `clickWalkToward` (the laggy-runner handover) places its clicks from the player's position
   on screen, read off the active scene's camera, instead of assuming the player is at the canvas
-  centre. The camera stops at the shelf's edge, so at 1920x1200 the player is well off centre:
-  `world-bounds` clicked the wrong spots and wandered the shelf for 60s (twice in 3 runs).
+  centre, and nudges with arrow keys when the player is off the canvas altogether. At 1920x1200
+  under load the shelf camera was seen parked at y 51..1208 for a whole test while the player
+  stood by the north cabin (y -480), so every centre-based click sent them south and
+  `world-bounds` wandered the shelf for 60s (2 of 3 runs). The parked camera itself is not
+  explained yet and may be an engine bug; nothing here changes the engine.
 - Test-only; no package bump, so no changeset. Arch, door and rift walks (`art-polish`,
   `monsters`, `monster-redraw`, `embed-monsters`) still use a bare `walkToward`.
 
