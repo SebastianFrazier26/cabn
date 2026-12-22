@@ -77,6 +77,17 @@ export function themeFromSeed(seed: number): Theme {
  * low-alpha rect) keeps this a one-line change at every existing setTint
  * call site.
  */
+// World tints are muted on purpose (SATURATION/LIGHTNESS bands above); on a
+// tower's light-neutral roof that multiplies down to grey-brown. Towers keep
+// the world's hue at a livelier saturation so a roof reads as coloured.
+export const TOWER_TINT_SATURATION = 0.55;
+export const TOWER_TINT_LIGHTNESS = 0.6;
+
+/** The world colour for tower roofs, banners and flags: the theme's hue, brighter. */
+export function towerTint(theme: Pick<Theme, "hue">): number {
+	return hslToHex(theme.hue, TOWER_TINT_SATURATION, TOWER_TINT_LIGHTNESS);
+}
+
 export function subtleTint(color: number, strength: number): number {
 	const clamped = Math.min(1, Math.max(0, strength));
 	const r = (color >> 16) & 0xff;

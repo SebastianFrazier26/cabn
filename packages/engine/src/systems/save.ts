@@ -94,6 +94,12 @@ const SaveDataShapeSchema = z.strictObject({
 	 * rejects a save that has it (strictObject) and starts that world fresh.
 	 */
 	guideTalked: z.boolean().optional(),
+	/**
+	 * The tower space the player was last in (towers.json space id), so a
+	 * world reopens where they left it. Optional, same one-way cost as
+	 * guideTalked.
+	 */
+	lastSpace: z.string().optional(),
 });
 export type SaveData = z.infer<typeof SaveDataShapeSchema>;
 
@@ -183,6 +189,27 @@ export function withPlayerPosition(
 	return {
 		...save,
 		playerPositions: { ...save.playerPositions, [sceneKey]: pos },
+	};
+}
+
+/**
+ * playerPositions key for a towered world's space. Not "world": a world with
+ * towers lays its root out differently from the flat world.json layout a
+ * layer still shows, so the two spots must not be mixed up.
+ */
+export function spacePositionKey(spaceId: string): string {
+	return `world:${spaceId}`;
+}
+
+/** Records where the player stands in a space and that this is the space they're in. */
+export function withSpacePosition(
+	save: SaveData,
+	spaceId: string,
+	pos: Position,
+): SaveData {
+	return {
+		...withPlayerPosition(save, spacePositionKey(spaceId), pos),
+		lastSpace: spaceId,
 	};
 }
 

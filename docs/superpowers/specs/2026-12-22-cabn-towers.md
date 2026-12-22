@@ -159,6 +159,16 @@ doors from the root.
 4. **Scene**: space restart, enter/exit, loading tracker, per-space save, Esc, cross-space walks,
    chunk guard (file-less nodes never load a chunk), interior drawing with the castle tileset and
    window backdrop. Tests: forced-tower demo fixture; Playwright enter/exit/orb walk; one @core.
+   Delivered (2026-12-22, PR 4): `scenes/towerSeam.ts` plus hooks in `WorldScene`. The scene
+   restarts per space (`space`, `spawnAtCentre`, `pendingWalk` in `WorldSceneData`) and sees a
+   per-space manifest (`spaceManifest`: plots and landing are file-less clusters, chunk "", so
+   roads, clearings, arch budgets and the map take them unchanged; path monsters on a road into a
+   tower stand on its door road). The interior is a world skin (`INTERIOR_SKIN`: castle floor for
+   field and clearings) plus the north-wall backdrop in place of the sky. Positions are saved
+   under `world:<space id>` (not "world": the flat layout a layer shows differs). Not done yet:
+   map tower markers and breadcrumb (PR 5; the map shows plots as empty clearings meanwhile),
+   layers inside spaces (PR 6; a layer shows the flat world), the map-details note on moving
+   group signposts with the layer sink/raise.
 5. **Map/HUD**: breadcrumb (`cabn ▸ packages ▸ engine`), tower markers with file badge, monster
    pip and timeline ring, folder-tree list, spyglass at doors, orb names the tower.
    Tests: worldMap.test, map.spec.

@@ -4,6 +4,7 @@ import type {
 	ShelfManifest,
 	Showcase,
 	SignEntry,
+	TowersFile,
 	WorldManifest,
 } from "@cabn/world-schema";
 import Phaser from "phaser";
@@ -71,6 +72,7 @@ export type PreloadSceneData =
 			shelfIndex?: number;
 			embeds?: ReadonlyMap<string, EmbedVerdict>;
 			git?: WorldGitData;
+			towers?: TowersFile | null;
 			signs?: readonly SignEntry[];
 			showcase?: Showcase;
 	  }

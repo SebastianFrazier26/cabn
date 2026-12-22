@@ -1,0 +1,209 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./cspGuard";
+import { scaled, waitForLoadIdle, walkToward } from "./helpers";
+
+// Folders as towers (docs/superpowers/specs/2026-12-22-cabn-towers.md), on a
+// small world built for them: cabn.json's towers.minFiles is lowered so
+// `castle` is a tower with `castle/keep` a tower inside it, and `garden`
+// (no subfolder) stays an ordinary clearing. Served for real by `cabn
+// serve`, since the demo's own two worlds have no towers.
+const FIXTURE: Record<string, string> = {
+	"README.md": "# Tower test world\n",
+	"main.py": "print('hi')\n",
+	"cabn.json": JSON.stringify({
+		cabnConfigVersion: 1,
+		towers: { minFiles: 3 },
+	}),
+	"garden/rose.md": "# Rose\n",
+	"garden/tulip.md": "# Tulip\n",
+	"castle/gate.md": "# Gate\n",
+	"castle/hall.py": "x = 1\n",
+	"castle/keep/throne.py": "y = 2\n",
+	"castle/keep/banner.md": "# Banner\n",
+	"castle/keep/crypt/bones.md": "# Bones\n",
+	"castle/keep/crypt/urn.md": "# Urn\n",
+};
+
+const here = dirname(fileURLToPath(import.meta.url));
+const CLI = join(here, "..", "..", "..", "packages", "cli", "dist", "main.js");
+const PORT = Number(process.env.CABN_TOWERS_E2E_PORT ?? 5049);
+
+let root: string;
+let serve: ChildProcess | undefined;
+let url: string;
+let serveOutput = "";
+
+test.beforeAll(async () => {
+	test.setTimeout(90_000);
+	root = await mkdtemp(join(tmpdir(), "cabn-towers-"));
+	for (const [path, text] of Object.entries(FIXTURE)) {
+		await mkdir(dirname(join(root, path)), { recursive: true });
+		await writeFile(join(root, path), text);
+	}
+	serve = spawn(
+		process.execPath,
+		[CLI, "serve", root, "--port", String(PORT), "--offline"],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	serve.stderr?.on("data", (c: Buffer) => {
+		serveOutput += c.toString();
+	});
+	url = await new Promise<string>((resolve, reject) => {
+		const timer = setTimeout(
+			() =>
+				reject(new Error(`cabn serve never printed its url: ${serveOutput}`)),
+			60_000,
+		);
+		serve?.stdout?.on("data", (c: Buffer) => {
+			serveOutput += c.toString();
+			const m =
+				/cabn serve: (http:\/\/127\.0\.0\.1:\d+\/\?token=[0-9a-f]+)/.exec(
+					serveOutput,
+				);
+			if (m?.[1]) {
+				clearTimeout(timer);
+				resolve(m[1]);
+			}
+		});
+		serve?.once("exit", (code) =>
+			reject(new Error(`cabn serve exited (${code}): ${serveOutput}`)),
+		);
+	});
+});
+
+test.afterAll(async () => {
+	serve?.kill("SIGINT");
+	await new Promise((r) => setTimeout(r, 300));
+	if (serve && serve.exitCode === null) serve.kill("SIGKILL");
+	if (root) await rm(root, { recursive: true, force: true });
+});
+
+interface TowerSnapshot {
+	ready: boolean;
+	space: string | null;
+	trail: string[];
+	playerPos: { x: number; y: number };
+	plots: { id: string; pos: { x: number; y: number } }[];
+	loadingLabel: string | null;
+}
+
+function snap(page: Page): Promise<TowerSnapshot> {
+	return page.evaluate(() => {
+		const s = (
+			window as unknown as {
+				__cabnStore: {
+					getState(): {
+						portals: unknown[];
+						loading: {
+							active: boolean;
+							visible: boolean;
+							label?: string | null;
+						};
+						spaceTrail: { id: string; label: string }[] | null;
+						playerPos: { x: number; y: number };
+						worldMap: {
+							clusters: { id: string; pos: { x: number; y: number } }[];
+						} | null;
+					};
+				};
+			}
+		).__cabnStore.getState();
+		const trail = s.spaceTrail ?? [];
+		return {
+			ready: s.portals.length > 0 && !s.loading.active && !s.loading.visible,
+			space: trail.at(-1)?.id ?? null,
+			trail: trail.map((c) => c.label),
+			playerPos: s.playerPos,
+			plots: (s.worldMap?.clusters ?? []).filter((c) =>
+				c.id.startsWith("@tower/"),
+			),
+			loadingLabel: s.loading.label ?? null,
+		};
+	});
+}
+
+async function waitInSpace(page: Page, space: string): Promise<TowerSnapshot> {
+	await expect
+		.poll(
+			async () => {
+				const s = await snap(page);
+				return s.ready ? s.space : null;
+			},
+			{ timeout: scaled(30_000) },
+		)
+		.toBe(space);
+	await waitForLoadIdle(page);
+	return snap(page);
+}
+
+function emit(page: Page, event: string, payload: unknown): Promise<void> {
+	return page.evaluate(
+		([e, p]) =>
+			(
+				window as unknown as {
+					__cabnBus: { emit(e: string, p: unknown): void };
+				}
+			).__cabnBus.emit(e as string, p),
+		[event, payload] as const,
+	);
+}
+
+test("a walk to a file inside a tower climbs into it and stands on its landing", {
+	tag: "@core",
+}, async ({ page }) => {
+	await page.goto(`${url}&e2e=1`);
+	const outside = await waitInSpace(page, "@root");
+	expect(outside.plots.map((p) => p.id)).toEqual(["@tower/castle"]);
+	await emit(page, "tool:walk-to-portal", { portalId: "castle/gate.md" });
+	const inside = await waitInSpace(page, "@tower/castle");
+	expect(inside.trail.at(-1)).toBe("castle");
+	// In through the door: the player starts at the landing, not at a saved spot.
+	expect(Math.hypot(inside.playerPos.x, inside.playerPos.y)).toBeLessThan(400);
+});
+
+test("in through the door, down the stairs, and on into a nested tower", async ({
+	page,
+}) => {
+	test.setTimeout(scaled(180_000));
+	await page.goto(`${url}&e2e=1`);
+	const outside = await waitInSpace(page, "@root");
+	const plot = outside.plots[0];
+	if (!plot) throw new Error("no tower plot on the root's map");
+	// The door is just below the plot's centre (towerSeam.ts doorPos).
+	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50);
+	await page.keyboard.press("Enter");
+	await expect
+		.poll(async () => (await snap(page)).loadingLabel, {
+			timeout: scaled(5_000),
+		})
+		.toBe("Climbing into castle…");
+	await waitInSpace(page, "@tower/castle");
+
+	// Esc at the landing climbs back down, out in front of the door.
+	await walkToward(page, { x: 0, y: 0 }, 100);
+	await page.keyboard.press("Escape");
+	const back = await waitInSpace(page, "@root");
+	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
+	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
+
+	// A file two towers deep: one restart, straight into the inner space.
+	await emit(page, "tool:walk-to-portal", {
+		portalId: "castle/keep/crypt/bones.md",
+	});
+	const deep = await waitInSpace(page, "@tower/castle/keep");
+	expect(deep.trail.slice(1)).toEqual(["castle", "keep"]);
+	// The carried walk is still heading for the crypt: a key press takes over.
+	await page.keyboard.press("ArrowDown");
+	await walkToward(page, { x: 0, y: 0 }, 100);
+	await page.keyboard.press("Escape");
+	await waitInSpace(page, "@tower/castle");
+
+	// The save remembers the space: a reload comes back into the castle.
+	await page.reload();
+	await waitInSpace(page, "@tower/castle");
+});

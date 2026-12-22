@@ -12,6 +12,7 @@ import type {
 	Position,
 	Showcase,
 	SignEntry,
+	TowersFile,
 	WorldChunk,
 	WorldManifest,
 	WorldPath,
@@ -225,6 +226,7 @@ import {
 	withGuideTalked,
 	withoutFileOverride,
 	withPlayerPosition,
+	withSpacePosition,
 	withVisitedCluster,
 } from "../systems/save.js";
 import type { ScatterExclusion } from "../systems/scatter.js";
@@ -232,13 +234,20 @@ import {
 	layerLabel,
 	SCENE_LOADING_REGISTRY_KEY,
 	type SceneLoadCoordinator,
+	towerLabel,
 } from "../systems/sceneLoading.js";
 import {
 	cabinTransitionDelayMs,
 	layerRiseMs,
 	layerTransitionDelayMs,
 } from "../systems/sceneTransition.js";
-import { subtleTint, type Theme, themeFromSeed } from "../systems/theme.js";
+import {
+	subtleTint,
+	type Theme,
+	themeFromSeed,
+	towerTint,
+} from "../systems/theme.js";
+import { isSpaceNode, route, spaceOfPortalId } from "../systems/towerSpaces.js";
 import { activeFocusOwner } from "../systems/uiFocus.js";
 import { type GroupSign, layoutWorldArches } from "../systems/worldArches.js";
 import {
@@ -266,6 +275,12 @@ import {
 	BONFIRE_IDLE_ANIM,
 	PORTAL_IDLE_ANIM,
 } from "./PreloadScene.js";
+import {
+	INTERIOR_SKIN,
+	LANDING_RADIUS,
+	TOWER_DOOR_RADIUS,
+	TowerSeam,
+} from "./towerSeam.js";
 import { GroundRiser, WorldLayerSeam } from "./worldLayerSeam.js";
 
 export interface WorldSceneData {
@@ -292,6 +307,14 @@ export interface WorldSceneData {
 	raiseArches?: boolean;
 	/** The bundle's showcase.json (BootScene): which site portal is the hero. Absent or empty: no hero. */
 	showcase?: Showcase;
+	/** towers.json (BootScene, via parseTowers); null or absent: the flat world. */
+	towers?: TowersFile | null;
+	/** The tower space to show (towers.json space id); absent: the save's last space, else the root. Set by WorldScene's own tower restarts. */
+	space?: string;
+	/** Start at the space's centre (just in through a door) rather than at the saved spot. */
+	spawnAtCentre?: boolean;
+	/** A walk (or, with `open`, a file opening) asked for in another space, carried over the restart into it. */
+	pendingWalk?: { portalId: string; open: boolean };
 }
 
 export interface WorldGitData {
@@ -468,6 +491,12 @@ export class WorldScene extends Phaser.Scene {
 	private layerSeam: WorldLayerSeam | null = null;
 	private skin: WorldSkin = DEFAULT_SKIN;
 	private skinLoadFailed = new Set<string>();
+	/** Null for a world without towers.json, or while a layer shows (see towerSeam.ts). */
+	private towerSeam: TowerSeam | null = null;
+	/** The tower art for this space loaded; without it plots are fountains and the landing a bonfire. */
+	private towerArt = false;
+	private towerTraveling = false;
+	private pendingOpenPortal: string | null = null;
 	private layerSwitching = false;
 	/** Set the instant a return-to-shelf is confirmed, guarding the transition-hold window (see handleReturnToShelf) against a second Esc press re-triggering scene.start before the first one fires. */
 	private returningToShelf = false;
@@ -604,12 +633,24 @@ export class WorldScene extends Phaser.Scene {
 
 	init(data: WorldSceneData): void {
 		this.initData = data;
-		this.baseManifest = data.manifest;
+		this.towerSeam = data.layer
+			? null
+			: TowerSeam.create(
+					data.manifest,
+					data.towers,
+					data.space ?? loadSave(computeWorldId(data.manifest.meta)).lastSpace,
+				);
+		this.towerArt = false;
+		this.towerTraveling = false;
+		this.pendingOpenPortal = null;
+		this.baseManifest = this.towerSeam?.view.manifest ?? data.manifest;
 		this.layerSeam = data.layer
 			? WorldLayerSeam.create(data.manifest, data.layer)
 			: null;
-		this.manifest = this.layerSeam?.manifest ?? data.manifest;
-		this.skin = this.layerSeam?.skin ?? DEFAULT_SKIN;
+		this.manifest = this.layerSeam?.manifest ?? this.baseManifest;
+		this.skin =
+			this.layerSeam?.skin ??
+			(this.towerSeam?.interior ? INTERIOR_SKIN : DEFAULT_SKIN);
 		this.layerSwitching = false;
 		this.resetWorldState();
 		this.worldBase = data.worldBase;
@@ -646,9 +687,11 @@ export class WorldScene extends Phaser.Scene {
 		const pending = skinTextures(this.skin).filter(
 			(t) => !this.textures.exists(t.key),
 		);
-		if (pending.length === 0) return;
+		this.towerSeam?.preload(this.load, (key) => this.textures.exists(key));
+		if (pending.length === 0 && this.load.list.size === 0) return;
 		const onError = (file: Phaser.Loader.File): void => {
 			this.skinLoadFailed.add(file.key);
+			this.towerSeam?.noteLoadError(file.key);
 		};
 		this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onError);
 		this.load.once(Phaser.Loader.Events.COMPLETE, () =>
@@ -718,6 +761,10 @@ export class WorldScene extends Phaser.Scene {
 	create(): void {
 		perfMark("cabn:world:create-start");
 		this.settleSkin();
+		if (this.towerSeam) {
+			this.towerArt = this.towerSeam.artReady(this.textures);
+			if (this.towerArt) this.towerSeam.registerAnims(this.anims);
+		}
 		// Before the atmosphere, sky and ambient effects read timeOfDay, so a
 		// pinned layer starts in its own look instead of cross-fading into it.
 		this.store.getState().setTimeOfDayPin(this.skin.fixedTimeOfDay);
@@ -758,7 +805,13 @@ export class WorldScene extends Phaser.Scene {
 				),
 			);
 		this.publishVisitedClusters();
+		this.store.getState().setSpaceTrail(this.towerSeam?.trail() ?? null);
 		const spawn = this.resolveSpawnPos();
+		if (this.towerSeam) {
+			// A reload comes back to this space even if nothing moves here first.
+			this.save = withSpacePosition(this.save, this.towerSeam.spaceId, spawn);
+			persistSave(this.save);
+		}
 
 		const beforeBake = new Set(this.children.list);
 		// Scatter keeps clear of where a fresh visit starts, not of wherever
@@ -770,7 +823,7 @@ export class WorldScene extends Phaser.Scene {
 		perfMark("cabn:world:ground-baked");
 		this.drawPaths(sceneryKeepout);
 		perfMark("cabn:world:paths-baked");
-		this.drawEdgeScenery(sceneryKeepout);
+		if (!this.towerSeam?.interior) this.drawEdgeScenery(sceneryKeepout);
 		perfMark("cabn:world:edge-scenery-baked");
 		this.drawClusters();
 		this.drawPortals();
@@ -790,42 +843,52 @@ export class WorldScene extends Phaser.Scene {
 		for (const portalId of Object.keys(this.save.fileOverrides))
 			this.liveMonstersFor(portalId);
 		this.drawMonsters();
-		this.guideNpc = GuideNpc.spawn(this, {
-			manifest: this.baseManifest,
-			shelfIndex: this.shelfIndex,
-			store: this.store,
-			spawn: this.defaultSpawnPos(),
-			portalPositions: this.basePortalPositions(),
-			bonfireWidth: this.bonfireDisplayWidth(),
-			reducedMotion: prefersReducedMotion(),
-			talked: () => this.save.guideTalked === true,
-			markTalked: () => {
-				this.save = withGuideTalked(this.save);
-				persistSave(this.save);
-			},
-		});
+		const indoors = this.towerSeam?.interior === true;
+		this.guideNpc = indoors
+			? null
+			: GuideNpc.spawn(this, {
+					manifest: this.baseManifest,
+					shelfIndex: this.shelfIndex,
+					store: this.store,
+					spawn: this.defaultSpawnPos(),
+					portalPositions: this.basePortalPositions(),
+					bonfireWidth: this.bonfireDisplayWidth(),
+					reducedMotion: prefersReducedMotion(),
+					talked: () => this.save.guideTalked === true,
+					markTalked: () => {
+						this.save = withGuideTalked(this.save);
+						persistSave(this.save);
+					},
+				});
 		this.publishGitContext();
-		this.rift = Rift.spawn(this, {
-			manifest: this.baseManifest,
-			store: this.store,
-			bus: this.bus,
-			spawn: this.defaultSpawnPos(),
-			portalPositions: this.basePortalPositions(),
-			bonfireWidth: this.bonfireDisplayWidth(),
-			guidePos: this.guideNpc?.pos ?? null,
-			reducedMotion: prefersReducedMotion(),
-			returnTo: this.returnTo,
-			shelfIndex: this.shelfIndex,
-			applyOverrides: (files) => {
-				const savedAt = new Date().toISOString();
-				for (const [portalId, content] of Object.entries(files)) {
-					if (this.portalsById.has(portalId))
-						this.save = withFileOverride(this.save, portalId, content, savedAt);
-				}
-				persistSave(this.save);
-			},
-			beforeTravel: () => this.persistPlayerPos(),
-		});
+		this.rift = indoors
+			? null
+			: Rift.spawn(this, {
+					manifest: this.baseManifest,
+					store: this.store,
+					bus: this.bus,
+					spawn: this.defaultSpawnPos(),
+					portalPositions: this.basePortalPositions(),
+					bonfireWidth: this.bonfireDisplayWidth(),
+					guidePos: this.guideNpc?.pos ?? null,
+					reducedMotion: prefersReducedMotion(),
+					returnTo: this.returnTo,
+					shelfIndex: this.shelfIndex,
+					applyOverrides: (files) => {
+						const savedAt = new Date().toISOString();
+						for (const [portalId, content] of Object.entries(files)) {
+							if (this.portalsById.has(portalId))
+								this.save = withFileOverride(
+									this.save,
+									portalId,
+									content,
+									savedAt,
+								);
+						}
+						persistSave(this.save);
+					},
+					beforeTravel: () => this.persistPlayerPos(),
+				});
 		this.createPlayer(spawn);
 		this.spawnSigns();
 		this.raiseLayer(beforeBake);
@@ -849,6 +912,9 @@ export class WorldScene extends Phaser.Scene {
 		perfMark("cabn:world:create-end");
 		// With a spread entry bake the gate opens when it finishes (update()).
 		if (!this.entryCurtain) this.armHeroIdle();
+		const carried = this.initData.pendingWalk;
+		if (carried?.open) this.pendingOpenPortal = carried.portalId;
+		else if (carried) this.onWalkToPortal({ portalId: carried.portalId });
 		this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
 			this.unsubscribeAmbientTimeOfDay?.();
 			this.unsubscribeAmbientTimeOfDay = null;
@@ -1127,7 +1193,14 @@ export class WorldScene extends Phaser.Scene {
 			reducedMotion,
 			skin: this.skin,
 		});
-		if (this.availability.atmosphereArt) {
+		if (this.towerSeam?.interior && this.towerArt) {
+			this.towerSeam.drawBackdrop(
+				this,
+				this.computeWorldBounds(),
+				towerTint(this.theme),
+				reducedMotion,
+			);
+		} else if (this.availability.atmosphereArt) {
 			this.sky = attachSky(
 				this,
 				this.computeWorldBounds(),
@@ -1287,6 +1360,7 @@ export class WorldScene extends Phaser.Scene {
 	/** The pet chat's "review in spellbook": opens the file straight from here (no walk); enterPortal waits for its chunk. */
 	private onPetOpenFile = ({ portalId }: { portalId: string }): void => {
 		if (this.store.getState().mode !== "world") return;
+		if (this.travelToPortal(portalId, true)) return;
 		this.enterPortal(portalId);
 	};
 
@@ -1294,6 +1368,7 @@ export class WorldScene extends Phaser.Scene {
 	// it gets the walk bob/facing and WASD cancels it; it only walks there —
 	// entering stays the player's call.
 	private onWalkToPortal = ({ portalId }: { portalId: string }): void => {
+		if (this.travelToPortal(portalId, false)) return;
 		const target = this.portalsById.has(portalId)
 			? this.portalWorldPos.get(portalId)
 			: undefined;
@@ -1424,8 +1499,11 @@ export class WorldScene extends Phaser.Scene {
 				y: e.y - cluster.pos.y,
 				radius: e.radius,
 			})),
-			decalCount: DECALS_PER_CLUSTER,
-			ringFlowerCount: Math.max(6, Math.round(radiusX / 22)),
+			// Meadow flowers and decals stay outdoors.
+			decalCount: this.towerSeam?.interior ? 0 : DECALS_PER_CLUSTER,
+			ringFlowerCount: this.towerSeam?.interior
+				? 0
+				: Math.max(6, Math.round(radiusX / 22)),
 			seed: 20260928,
 		});
 		this.clusterGroundPlans.set(clusterId, assignDrawsToTiles(draws));
@@ -1597,7 +1675,11 @@ export class WorldScene extends Phaser.Scene {
 					radiusX,
 					radiusY,
 					exclusions,
-					count: PROPS_PER_CLUSTER,
+					// A castle hall has no cottages or wells; a plot is the tower's.
+					count:
+						this.towerSeam?.interior || isSpaceNode(cluster)
+							? 0
+							: PROPS_PER_CLUSTER,
 					minRadiusFrac: PROP_ANNULUS_INNER_FRAC,
 				}).filter((p) => !this.isOnLayerPath(p.x, p.y, layerPathSegments)),
 				footprints,
@@ -2021,9 +2103,24 @@ export class WorldScene extends Phaser.Scene {
 		for (const cluster of this.manifest.clusters) {
 			const isRoot = cluster === this.rootCluster();
 			let sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
+			let labelY: number | null = null;
 
 			const brazier = this.skin.brazier;
-			if (brazier && (isRoot || this.hasBrazier(cluster))) {
+			const tower = this.towerArt
+				? this.towerSeam?.plotTower(cluster.id)
+				: undefined;
+			if (tower && this.towerSeam) {
+				sprite = this.towerSeam.drawTower(
+					this,
+					cluster.pos,
+					tower,
+					towerTint(this.theme),
+					2,
+				);
+				labelY = sprite.y + 6;
+			} else if (isRoot && this.towerArt && this.towerSeam?.interior) {
+				sprite = this.towerSeam.drawLanding(this, cluster.pos);
+			} else if (brazier && (isRoot || this.hasBrazier(cluster))) {
 				sprite = this.add
 					.sprite(cluster.pos.x, cluster.pos.y, brazier.key, 0)
 					.setScale(isRoot ? ROOT_BRAZIER_SCALE : 1)
@@ -2057,10 +2154,11 @@ export class WorldScene extends Phaser.Scene {
 				sprite.setScale(CABINET_SCALE).setTint(this.theme.tint).setDepth(2);
 			}
 
+			if (cluster.label === "") continue;
 			this.add
 				.text(
 					cluster.pos.x,
-					cluster.pos.y + sprite.displayHeight / 2 + 6,
+					labelY ?? cluster.pos.y + sprite.displayHeight / 2 + 6,
 					cluster.label,
 					{
 						fontFamily: '"Courier New", monospace',
@@ -2563,13 +2661,13 @@ export class WorldScene extends Phaser.Scene {
 	 * been drawn yet at this point in create()'s ordering).
 	 */
 	private resolveSpawnPos(): Position {
-		return (
-			this.initData.spawnAt ??
-			(this.layerSeam
-				? this.layerSeam.savedPosition()
-				: this.save.playerPositions.world) ??
-			this.defaultSpawnPos()
-		);
+		if (this.initData.spawnAtCentre) return this.defaultSpawnPos();
+		const saved = this.layerSeam
+			? this.layerSeam.savedPosition()
+			: this.towerSeam
+				? this.save.playerPositions[this.towerSeam.positionKey]
+				: this.save.playerPositions.world;
+		return this.initData.spawnAt ?? saved ?? this.defaultSpawnPos();
 	}
 
 	/** Where a fresh save starts — also kept clear of the guide NPC, whatever the current save says. */
@@ -2636,8 +2734,9 @@ export class WorldScene extends Phaser.Scene {
 				arriveRadius: PORTAL_ENTER_RADIUS * PORTAL_ARRIVE_RATIO,
 			});
 		}
+		targets.push(...this.towerInteractables());
 		const root = this.rootCluster();
-		if (root && this.returnTo) {
+		if (root && this.returnTo && !this.towerSeam?.interior) {
 			const half = this.bonfireDisplayWidth() / 2;
 			targets.push({
 				id: root.id,
@@ -2726,6 +2825,7 @@ export class WorldScene extends Phaser.Scene {
 	}
 
 	update(time: number, delta: number): void {
+		this.towerSeam?.update(time, this.cameras.main);
 		const lerp = followLerp(0.1, delta);
 		this.cameras.main.setLerp(lerp, lerp);
 		if (this.entryCurtain) {
@@ -2736,6 +2836,9 @@ export class WorldScene extends Phaser.Scene {
 				this.endEntryBake();
 				perfMark("cabn:world:entry-ready");
 				this.armHeroIdle();
+				const open = this.pendingOpenPortal;
+				this.pendingOpenPortal = null;
+				if (open) this.enterPortal(open);
 			}
 			return;
 		}
@@ -2820,6 +2923,16 @@ export class WorldScene extends Phaser.Scene {
 			this.returnToShelf();
 			return;
 		}
+		if (target.kind === "tower") {
+			this.pendingArrival = null;
+			this.enterTower(target.id);
+			return;
+		}
+		if (target.kind === "exit") {
+			this.pendingArrival = null;
+			this.exitTower();
+			return;
+		}
 		if (target.kind === "npc") {
 			this.pendingArrival = null;
 			if (target.id === "pet") this.pet?.talk();
@@ -2858,6 +2971,7 @@ export class WorldScene extends Phaser.Scene {
 		const pos = { x: this.player.body.x, y: this.player.body.y };
 		let best: { cluster: Cluster; dist: number } | null = null;
 		for (const cluster of this.manifest.clusters) {
+			if (isSpaceNode(cluster)) continue;
 			const dist = Phaser.Math.Distance.Between(
 				pos.x,
 				pos.y,
@@ -2994,6 +3108,8 @@ export class WorldScene extends Phaser.Scene {
 
 	/** Resolves true once the chunk's files are in, false if the fetch failed. */
 	private loadChunk(cluster: Cluster): Promise<boolean> {
+		// A plot or landing has no files: nothing to fetch.
+		if (isSpaceNode(cluster)) return Promise.resolve(false);
 		const fetching = this.fetchChunkFiles(cluster)
 			.then((files) => {
 				this.chunkContents.set(cluster.id, files);
@@ -3248,6 +3364,7 @@ export class WorldScene extends Phaser.Scene {
 			return;
 		}
 		if (this.enterNearestPortalInRange()) return;
+		if (this.towerInteract(playerPos)) return;
 		if (this.guideNpc?.inReach(playerPos)) {
 			this.walker.cancel();
 			this.guideNpc.talk();
@@ -3408,7 +3525,9 @@ export class WorldScene extends Phaser.Scene {
 			this.layerSeam.recordPosition(pos);
 			return;
 		}
-		this.save = withPlayerPosition(this.save, "world", pos);
+		this.save = this.towerSeam
+			? withSpacePosition(this.save, this.towerSeam.spaceId, pos)
+			: withPlayerPosition(this.save, "world", pos);
 		persistSave(this.save);
 	}
 
@@ -3428,7 +3547,8 @@ export class WorldScene extends Phaser.Scene {
 		) {
 			return;
 		}
-		this.returnToShelf();
+		if (this.towerSeam?.interior) this.exitTower();
+		else this.returnToShelf();
 	}
 
 	private returnToShelf(): void {
@@ -3444,6 +3564,151 @@ export class WorldScene extends Phaser.Scene {
 			cabinTransitionDelayMs(prefersReducedMotion()),
 			() => {
 				this.scene.start("boot", { shelfUrl });
+			},
+		);
+	}
+
+	// --- Towers ----------------------------------------------------------
+	// Everything tower-specific lives in scenes/towerSeam.ts; these are the
+	// scene's hooks into it. Without towers each one does nothing.
+
+	private towerInteractables(): Interactable[] {
+		const seam = this.towerSeam;
+		if (!seam) return [];
+		const targets: Interactable[] = [];
+		for (const cluster of this.manifest.clusters) {
+			if (!seam.plotTower(cluster.id)) continue;
+			targets.push({
+				id: cluster.id,
+				kind: "tower",
+				pos: seam.doorPos(cluster.pos),
+				hitRadius: TOWER_DOOR_RADIUS,
+				arriveRadius: TOWER_DOOR_RADIUS * 0.6,
+			});
+		}
+		const root = this.rootCluster();
+		if (seam.interior && root)
+			targets.push({
+				id: root.id,
+				kind: "exit",
+				pos: root.pos,
+				hitRadius: LANDING_RADIUS * 0.7,
+				arriveRadius: LANDING_RADIUS * 0.6,
+			});
+		return targets;
+	}
+
+	/** Enter at a tower door goes in; at the landing, back down. */
+	private towerInteract(playerPos: Position): boolean {
+		const seam = this.towerSeam;
+		if (!seam) return false;
+		for (const cluster of this.manifest.clusters) {
+			if (!seam.plotTower(cluster.id)) continue;
+			const door = seam.doorPos(cluster.pos);
+			if (
+				Phaser.Math.Distance.Between(
+					playerPos.x,
+					playerPos.y,
+					door.x,
+					door.y,
+				) <= TOWER_DOOR_RADIUS
+			) {
+				this.enterTower(cluster.id);
+				return true;
+			}
+		}
+		const root = this.rootCluster();
+		if (
+			seam.interior &&
+			root &&
+			Phaser.Math.Distance.Between(
+				playerPos.x,
+				playerPos.y,
+				root.pos.x,
+				root.pos.y,
+			) <= LANDING_RADIUS
+		) {
+			this.exitTower();
+			return true;
+		}
+		return false;
+	}
+
+	private enterTower(plotId: string): void {
+		const tower = this.towerSeam?.plotTower(plotId);
+		if (!tower) return;
+		this.travelToSpace(tower.id, {
+			label: towerLabel("in", tower.label),
+			spawnAtCentre: true,
+		});
+	}
+
+	/** Down the stairs: back to the space this tower stands in, just outside its door. */
+	private exitTower(): void {
+		const seam = this.towerSeam;
+		const parent = seam?.parentSpace();
+		if (!seam || !parent) return;
+		const plot = seam.index.spaces
+			.get(parent)
+			?.nodes.find((n) => n.id === seam.spaceId);
+		this.travelToSpace(parent, {
+			label: towerLabel("out", seam.label(parent)),
+			...(plot ? { spawnAt: seam.exitSpot(plot.pos) } : {}),
+		});
+	}
+
+	/** A walk or file opening asked for in another space: go there first. False when the portal is in this space (or the world has no towers). */
+	private travelToPortal(portalId: string, open: boolean): boolean {
+		const seam = this.towerSeam;
+		if (!seam || this.portalsById.has(portalId)) return false;
+		const target = spaceOfPortalId(seam.index, seam.wholeWorld, portalId);
+		if (!target || target === seam.spaceId) return false;
+		const steps = route(seam.index, seam.spaceId, target) ?? [];
+		const inward = steps.at(-1)?.kind === "enter";
+		this.travelToSpace(target, {
+			label: towerLabel(inward ? "in" : "out", seam.label(target)),
+			spawnAtCentre: true,
+			pendingWalk: { portalId, open },
+		});
+		return true;
+	}
+
+	/** Restarts this scene into another space (the layer switch's restart path). */
+	private travelToSpace(
+		space: string,
+		opts: {
+			label: string;
+			spawnAt?: Position;
+			spawnAtCentre?: boolean;
+			pendingWalk?: { portalId: string; open: boolean };
+		},
+	): void {
+		if (this.towerTraveling || this.returningToShelf) return;
+		this.towerTraveling = true;
+		this.walker.cancel();
+		this.persistPlayerPos();
+		this.bus.emit("tower:travel", { label: opts.label });
+		this.time.delayedCall(
+			cabinTransitionDelayMs(prefersReducedMotion()),
+			() => {
+				const {
+					space: _space,
+					spawnAt: _spawnAt,
+					spawnAtCentre: _spawnAtCentre,
+					pendingWalk: _pendingWalk,
+					raiseArches: _raiseArches,
+					...rest
+				} = this.initData;
+				this.scene.restart({
+					...rest,
+					signs: this.store
+						.getState()
+						.signs.filter((s) => !isHiddenPath(s.path)),
+					space,
+					...(opts.spawnAt ? { spawnAt: opts.spawnAt } : {}),
+					...(opts.spawnAtCentre ? { spawnAtCentre: true } : {}),
+					...(opts.pendingWalk ? { pendingWalk: opts.pendingWalk } : {}),
+				} satisfies WorldSceneData);
 			},
 		);
 	}
@@ -3774,7 +4039,9 @@ export class WorldScene extends Phaser.Scene {
 			!next &&
 			this.layerSeam !== null &&
 			inLayerClearing(here, this.layerClearings());
-		const spawnAt = standingInLayer ? undefined : here;
+		// A towered world lays its root out apart from world.json's flat
+		// layout, which a layer shows: a spot in one means nothing in the other.
+		const spawnAt = standingInLayer || this.initData.towers ? undefined : here;
 		const color = (next?.provider.skin ?? this.skin).transitionColor;
 		const hidesArches = next?.provider.exclusive === true;
 		const raiseArches = this.layerSeam?.exclusive === true && !hidesArches;
@@ -3783,6 +4050,9 @@ export class WorldScene extends Phaser.Scene {
 				layer: _layer,
 				spawnAt: _spawnAt,
 				raiseArches: _raiseArches,
+				space: _space,
+				spawnAtCentre: _spawnAtCentre,
+				pendingWalk: _pendingWalk,
 				...rest
 			} = this.initData;
 			this.scene.restart({

@@ -21,7 +21,8 @@ export type InteractableKind =
 	| "exit"
 	| "npc"
 	| "rift"
-	| "sign";
+	| "sign"
+	| "tower";
 
 export interface Interactable {
 	id: string;
