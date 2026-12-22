@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-12-22 — e2e flakes: signs, map, towers; per-worker serve ports
+
+- **`signs`, `map` and `towers` e2e no longer flake under two workers.** Root causes, all
+  test-side (no engine change):
+  - `walkToward` hands back "near enough" (up to 120px off) after repeated overshoot on a
+    loaded machine, so an Enter or Esc pressed right after it could fall outside the cabin's
+    (70px), the door's (90px) or the bonfire's (140px) reach. New `standWithin` in
+    `e2e/helpers.ts` waits for the player to stop and walks again until they rest inside the
+    radius; `enterSampleCabin` uses it for the shelf-to-world step (`enterSampleWorld` too).
+  - Under lag `walkToward` hands over to click-walking, and its click toward the cabin (or a
+    tower door, or the landing) lands on the cabin itself, which goes in by itself. The helper
+    walked on in the new world toward the shelf's coordinates, so the map spec recorded a
+    "spawn" ~490px from the bonfire and its final Esc did nothing. The walk helpers take an
+    `until` check; the cabin, door and landing walks stop as soon as the scene starts to change.
+  - `page.keyboard.press("ArrowDown")` (towers) can fall between two frames: Phaser applies
+    the whole key queue before the scene reads `isDown`, so the carried walk after a tower
+    restart was never cancelled and took the player out of Esc's reach.
+  - `map.spec` clicked a fixed canvas spot to take focus off the search box; depending on where
+    the arrow holds left the player, it landed on the welcome signpost and its reader took M.
+    It blurs the box instead.
+  - `towers.spec` polled the loading card's label for "Climbing into castle…", but in that
+    small world the climb can be over between two polls (or done by a click-walk before the
+    poll starts). It now records every label through a store subscription set up before the
+    walk to the door.
+  - `map.spec`'s map-marker walk is frame-bound and on a loaded machine can still be moving at
+    20s; the spec now waits while the player moves and fails only when they stop short (with
+    where), and its budget is 180s like `signs` and `towers`.
+- **Every `cabn serve` spec takes its port through `e2e/ports.ts`'s `workerPort()`** (base +
+  100 per parallel slot), so two workers running the same spec (`--repeat-each`) no longer
+  fail with EADDRINUSE. `a11y.spec.ts`'s owner server moves from 5044 (shared with
+  `spellbook-serve`) to 5047. Test-only; no package bump, so no changeset.
 ## 2026-12-22 — Rift switches no longer trip the page's CSP
 
 - **Switching universes at the rift no longer logs a Content-Security-Policy violation.** A file

@@ -9,6 +9,7 @@ import type { Page } from "@playwright/test";
 import * as git from "isomorphic-git";
 import { expect, test } from "./cspGuard";
 import { holdKey, scaled, WORLD_LOAD_TIMEOUT_MS, walkToward } from "./helpers";
+import { workerPort } from "./ports";
 
 // The M10 a11y pass's automated sweep — see docs/testing/2026-09-30-a11y.md
 // for the full write-up, what's fixed and what's a reported (not fixed)
@@ -400,7 +401,9 @@ test("a11y sweep (every remaining panel, 1280x800): sign reader, bag, pensieve, 
 });
 
 // ── Owner mode: a real `cabn serve --owner`, per the task brief. ──
-const OWNER_PORT = Number(process.env.CABN_A11Y_OWNER_E2E_PORT ?? 5044);
+const OWNER_PORT = workerPort(
+	Number(process.env.CABN_A11Y_OWNER_E2E_PORT ?? 5047),
+);
 const ownerHere = dirname(fileURLToPath(import.meta.url));
 const OWNER_REPO_ROOT = join(ownerHere, "..", "..", "..");
 const OWNER_CLI = join(OWNER_REPO_ROOT, "packages", "cli", "dist", "main.js");

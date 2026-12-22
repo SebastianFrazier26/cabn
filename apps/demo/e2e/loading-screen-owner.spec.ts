@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
+import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
 // The loading overlay on an owner page (`cabn serve --owner`): a slow
@@ -25,7 +26,7 @@ const FIXTURE = join(
 );
 const SHOTS_DIR = join(REPO, "assets", "generated", "review", "loading-screen");
 const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
-const PORT = Number(process.env.CABN_OWNER_E2E_PORT ?? 5042) + 6;
+const PORT = workerPort(Number(process.env.CABN_OWNER_E2E_PORT ?? 5042) + 6);
 
 let root: string;
 let serve: ChildProcess | undefined;

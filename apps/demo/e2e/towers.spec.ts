@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { scaled, waitForLoadIdle, walkToward } from "./helpers";
+import { scaled, standWithin, waitForLoadIdle } from "./helpers";
+import { workerPort } from "./ports";
 
 // Folders as towers (docs/superpowers/specs/2026-12-22-cabn-towers.md), on a
 // small world built for them: cabn.json's towers.minFiles is lowered so
@@ -32,7 +33,7 @@ const FIXTURE: Record<string, string> = {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "..", "..", "packages", "cli", "dist", "main.js");
-const PORT = Number(process.env.CABN_TOWERS_E2E_PORT ?? 5049);
+const PORT = workerPort(Number(process.env.CABN_TOWERS_E2E_PORT ?? 5049));
 
 let root: string;
 let serve: ChildProcess | undefined;
@@ -90,7 +91,6 @@ interface TowerSnapshot {
 	trail: string[];
 	playerPos: { x: number; y: number };
 	plots: { id: string; pos: { x: number; y: number } }[];
-	loadingLabel: string | null;
 	monsterCount: number;
 }
 
@@ -101,11 +101,7 @@ function snap(page: Page): Promise<TowerSnapshot> {
 				__cabnStore: {
 					getState(): {
 						portals: unknown[];
-						loading: {
-							active: boolean;
-							visible: boolean;
-							label?: string | null;
-						};
+						loading: { active: boolean; visible: boolean };
 						spaceTrail: { id: string; label: string }[] | null;
 						monsters: unknown[];
 						playerPos: { x: number; y: number };
@@ -125,7 +121,6 @@ function snap(page: Page): Promise<TowerSnapshot> {
 			plots: (s.worldMap?.clusters ?? []).filter((c) =>
 				c.id.startsWith("@tower/"),
 			),
-			loadingLabel: s.loading.label ?? null,
 			monsterCount: s.monsters.length,
 		};
 	});
@@ -143,6 +138,56 @@ async function waitInSpace(page: Page, space: string): Promise<TowerSnapshot> {
 		.toBe(space);
 	await waitForLoadIdle(page);
 	return snap(page);
+}
+
+/**
+ * A walk to a door or the landing may hand over to click-walking on a laggy
+ * runner, and a click on either goes through it by itself: stop walking once
+ * the space starts to change, and leave the key unpressed.
+ */
+async function standThenPress(
+	page: Page,
+	target: { x: number; y: number },
+	radiusPx: number,
+	key: "Enter" | "Escape",
+): Promise<void> {
+	const from = (await snap(page)).space;
+	const travelling = async () => {
+		const s = await snap(page);
+		return !s.ready || s.space !== from;
+	};
+	await standWithin(page, target, radiusPx, { until: travelling });
+	if (!(await travelling())) await page.keyboard.press(key);
+}
+
+/**
+ * Collects every loading-card label from now on. The climb into this small
+ * world can be over in well under a second, between two polls of the label,
+ * so the label is recorded as the store sets it rather than sampled.
+ */
+async function recordLoadingLabels(
+	page: Page,
+): Promise<() => Promise<string[]>> {
+	await page.evaluate(() => {
+		const w = window as unknown as {
+			__cabnStore: {
+				subscribe(
+					fn: (s: { loading: { label?: string | null } }) => void,
+				): void;
+			};
+			__towerLabels: string[];
+		};
+		w.__towerLabels = [];
+		w.__cabnStore.subscribe((s) => {
+			const label = s.loading.label;
+			if (label && w.__towerLabels.at(-1) !== label)
+				w.__towerLabels.push(label);
+		});
+	});
+	return () =>
+		page.evaluate(
+			() => (window as unknown as { __towerLabels: string[] }).__towerLabels,
+		);
 }
 
 function emit(page: Page, event: string, payload: unknown): Promise<void> {
@@ -178,19 +223,24 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	const outside = await waitInSpace(page, "@root");
 	const plot = outside.plots[0];
 	if (!plot) throw new Error("no tower plot on the root's map");
-	// The door is just below the plot's centre (towerSeam.ts doorPos).
-	await walkToward(page, { x: plot.pos.x, y: plot.pos.y + 16 }, 50);
-	await page.keyboard.press("Enter");
+	// The door is just below the plot's centre (towerSeam.ts doorPos). Enter
+	// acts where the player stands, so they must be at rest well inside
+	// TOWER_DOOR_RADIUS (90), not still sliding past it.
+	const labels = await recordLoadingLabels(page);
+	await standThenPress(
+		page,
+		{ x: plot.pos.x, y: plot.pos.y + 16 },
+		30,
+		"Enter",
+	);
 	await expect
-		.poll(async () => (await snap(page)).loadingLabel, {
-			timeout: scaled(5_000),
-		})
-		.toBe("Climbing into castle…");
+		.poll(labels, { timeout: scaled(5_000) })
+		.toContain("Climbing into castle…");
 	await waitInSpace(page, "@tower/castle");
 
-	// Esc at the landing climbs back down, out in front of the door.
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
+	// Esc at the landing climbs back down, out in front of the door. Esc
+	// reaches 140px out; walking at the landing can stall ~45px from its centre.
+	await standThenPress(page, { x: 0, y: 0 }, 80, "Escape");
 	const back = await waitInSpace(page, "@root");
 	expect(back.playerPos.y).toBeGreaterThan(plot.pos.y);
 	expect(Math.abs(back.playerPos.x - plot.pos.x)).toBeLessThan(80);
@@ -206,10 +256,11 @@ test("in through the door, down the stairs, and on into a nested tower", async (
 	expect(back.monsterCount).toBeGreaterThan(0);
 	expect(deep.monsterCount).toBe(back.monsterCount);
 	await expect(page.locator(".cabn-victory-toast")).toHaveCount(0);
-	// The carried walk is still heading for the crypt: a key press takes over.
-	await page.keyboard.press("ArrowDown");
-	await walkToward(page, { x: 0, y: 0 }, 100);
-	await page.keyboard.press("Escape");
+	// The carried walk is still heading for the file: walking takes over. Not
+	// a bare ArrowDown press: one shorter than a frame never reaches the
+	// scene (Phaser reads isDown after the whole key queue), and the walk
+	// would carry the player out of Esc's reach (140px) after it.
+	await standThenPress(page, { x: 0, y: 0 }, 80, "Escape");
 	await waitInSpace(page, "@tower/castle");
 
 	// The save remembers the space: a reload comes back into the castle.
