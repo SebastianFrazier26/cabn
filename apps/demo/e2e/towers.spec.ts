@@ -386,3 +386,29 @@ test("owner: the shadow layer shows inside a tower, where its hidden folder live
 	await waitForLoadIdle(page);
 	expect((await layerSnap(page)).space).toBe("@tower/castle");
 });
+
+test("the map's Tab order reaches past a closed folder list to the close button", async ({
+	page,
+}) => {
+	await page.goto(`${url}&e2e=1`);
+	await waitInSpace(page, "@root");
+	await setStore(page, "setMapOpen", true);
+	const map = page.getByTestId("world-map");
+	await expect(map).toBeVisible();
+	const close = map.getByRole("button", { name: "Close (Esc)" });
+	// The castle's folder is closed: nothing inside it may hold focus up.
+	await expect(
+		map.locator('summary[data-space-id="@tower/castle"]'),
+	).toBeVisible();
+	const seen = new Set<string>();
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const label = await page.evaluate(
+			() => document.activeElement?.textContent ?? "",
+		);
+		seen.add(label);
+		if (await close.evaluate((el) => el === document.activeElement)) break;
+	}
+	await expect(close).toBeFocused();
+	expect([...seen].some((l) => l.startsWith("castle"))).toBe(true);
+});

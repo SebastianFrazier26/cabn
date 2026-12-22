@@ -152,6 +152,19 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 	if (!map || mode !== "world") return null;
 	return (
 		<>
+			{/* A climb into or out of a tower moves the whole page without moving
+			    focus (the game reads keys off the window, so focus stays on the
+			    page): say where you are now instead. */}
+			<div
+				role="status"
+				aria-live="polite"
+				className="cabn-sr-only"
+				data-testid="space-announcer"
+			>
+				{trail && trail.length > 0
+					? `You are in ${trail.map((c) => c.label).join(", ")}`
+					: ""}
+			</div>
 			<div
 				className="cabn-panel cabn-minimap"
 				data-testid="world-minimap"
@@ -216,7 +229,7 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 									e.currentTarget.querySelectorAll<HTMLElement>(
 										"button, input, summary",
 									),
-								);
+								).filter(canTakeFocus);
 								const index = buttons.indexOf(
 									document.activeElement as HTMLElement,
 								);
@@ -335,6 +348,26 @@ export function WorldMap({ store, bus }: Props): React.ReactElement | null {
 			)}
 		</>
 	);
+}
+
+/**
+ * Only what can take focus: focus() on a control inside a closed <details>
+ * (other than its own summary) does nothing, and Chrome still gives it a box
+ * (content-visibility, not display:none), so a box check alone lets the Tab
+ * cycle stick on the folder list.
+ */
+function canTakeFocus(el: HTMLElement): boolean {
+	if ((el as HTMLButtonElement).disabled || el.getClientRects().length === 0)
+		return false;
+	for (
+		let details = el.parentElement?.closest("details");
+		details;
+		details = details.parentElement?.closest("details")
+	) {
+		const ownSummary = el.tagName === "SUMMARY" && el.parentElement === details;
+		if (!details.open && !ownSummary) return false;
+	}
+	return true;
 }
 
 // The meadow the world is drawn on (the world's own grass and cobble tones),
