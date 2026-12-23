@@ -4,5 +4,5 @@ packages:
   - tools/*
 allowBuilds:
   esbuild: true
-ignoredOptionalDependencies:
-  - "@napi-rs/canvas"
+overrides:
+  "@napi-rs/canvas:optional": "-"

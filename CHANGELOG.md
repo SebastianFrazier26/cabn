@@ -8,6 +8,14 @@
   not. This restores #68's `missingEntryUrl()` (one shared empty `blob:` url) and its
   `resolveUrl` tests unchanged. Nothing else from that merge was lost (#67's e2e changes
   arrived through the branch's earlier merge of `test/e2e-flakes`).
+## 2026-12-23 — `@napi-rs/canvas` is skipped through `overrides`, ready for pnpm 13
+
+- **Tooling only: `ignoredOptionalDependencies` becomes `overrides: { "@napi-rs/canvas:optional": "-" }`**
+  in `pnpm-workspace.yaml`. pnpm 12.30.1 warns that pnpm 13 will not read the old setting; the
+  `:optional` selector (pnpm 12.17.0+) still keeps `pdfjs-dist`'s optional canvas binary out of the
+  install. In the lockfile, `ajv-formats@3.0.1` now lists `ajv` (still 8.20.0) under `dependencies`
+  instead of as an optional peer, which pnpm does for any `:optional` removal override. No published
+  package changes.
 
 ## 2026-12-22 — pnpm 12.30.1 clears a critical advisory against pnpm itself
 
