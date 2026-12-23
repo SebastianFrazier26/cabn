@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-23 — Rift CSP fix restored after #69's merge dropped it
+
+- **The 2026-12-22 rift CSP fix (#68) is back in the code.** #69's branch merged `main` with
+  its own side's resolution, so its squash put `render/resolveUrl.ts` and its tests back to
+  `data:,` for a missing in-memory entry; the changelog entry below survived, the change did
+  not. This restores #68's `missingEntryUrl()` (one shared empty `blob:` url) and its
+  `resolveUrl` tests unchanged. Nothing else from that merge was lost (#67's e2e changes
+  arrived through the branch's earlier merge of `test/e2e-flakes`).
+
 ## 2026-12-22 — pnpm 12.30.1 clears a critical advisory against pnpm itself
 
 - **Tooling only: `packageManager` moves pnpm 12.5.1 -> 12.30.1** (GHSA-jg5c-8mvg-5wph,
