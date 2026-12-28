@@ -36,6 +36,10 @@
     the Enter typed a newline into the file); `clickWalkToward` recovers from a pet or arch
     click with a click 60° off the line instead of a key step; art-polish and pets nudge the
     player with a 120px click-walk, alternating sides, instead of a 30px key walk.
+  - After the third run (52405420957): the walk helpers also close a sign reader or sign draft
+    an earlier click opened (the scene ignores clicks under it), like the pet chat. signs-owner
+    loads with `?e2e=1`, waits for the player to rest before trusting a sign's popup, and
+    asserts that saving a sign walked the player before falling back to the orb hit.
 
 ## 2026-12-23 — Rift CSP fix restored after #69's merge dropped it
 

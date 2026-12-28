@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { getStoreState, waitUntilStill } from "./helpers";
 import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
@@ -134,30 +135,52 @@ async function orbSearch(
 }
 
 /**
- * Waits for the popup of the sign at `path`; when a walk to it stops short,
- * picks the sign's orb hit again, which walks there again, as a player
- * would. Nightly (run 52391123723) the walk a save starts stopped before
- * the sign's reach with nothing in the way.
+ * Waits for the popup of the sign at `path` with the player at rest; when a
+ * walk to it stops short, picks the sign's orb hit again, which walks there
+ * again, as a player would. Nightly (run 52391123723) the walk a save starts
+ * stopped before the sign's reach with nothing in the way; in 52405420957
+ * the popup showed mid-walk and an arch's preview replaced it once the walk
+ * ended nearer that arch, hence the rest before trusting it. `walkFrom`: the
+ * player's position before an action that must itself walk them over; the
+ * fallback is refused until they have moved, so it can't hide that walk
+ * going missing.
  */
 async function reachSign(
 	page: Page,
 	popup: Locator,
 	path: string,
 	query: string,
+	walkFrom?: { x: number; y: number },
 ) {
+	const atSign = async () =>
+		(await popup.isVisible()) &&
+		(await popup.getAttribute("data-sign-path")) === path;
 	const deadline = Date.now() + scaled(90_000);
+	let walkChecked = walkFrom === undefined;
 	while (Date.now() < deadline) {
 		const arrived = await expect(popup)
 			.toHaveAttribute("data-sign-path", path, { timeout: scaled(8_000) })
 			.then(() => true)
 			.catch(() => false);
-		if (arrived) return;
+		if (arrived) {
+			await waitUntilStill(page);
+			if (await atSign()) return;
+		}
+		if (!walkChecked && walkFrom) {
+			const now = (await getStoreState(page))?.playerPos;
+			expect(
+				now && Math.hypot(now.x - walkFrom.x, now.y - walkFrom.y) > 5,
+				"saving walks the player toward the new sign",
+			).toBe(true);
+			walkChecked = true;
+		}
 		await orbSearch(page, query, { keepOpen: true });
 		await page
 			.locator(".cabn-crystal-ball-content li", { hasText: path })
 			.click();
 	}
-	await expect(popup).toHaveAttribute("data-sign-path", path);
+	await waitUntilStill(page);
+	expect(await atSign(), `the popup of ${path}, at rest`).toBe(true);
 }
 
 /**
@@ -186,7 +209,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	const pageErrors: string[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(url);
+	await page.goto(`${url}&e2e=1`);
 	const canvas = page.locator("canvas").first();
 	await expect(canvas).toBeVisible();
 	const slot = page.locator('[data-tool="owner"]');
@@ -267,6 +290,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	// Past the panel's 140ms fade-in, or the shot catches it half-transparent.
 	await page.waitForTimeout(400);
 	await shoot(page, "owner-2-editor");
+	const beforeSave = (await getStoreState(page))?.playerPos;
 	await page.getByTestId("sign-editor-save").click();
 	await expect(editor).toBeHidden();
 
@@ -279,7 +303,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 
 	// Saving walks the player over; the popup shows the new sign.
 	const popup = page.getByTestId("sign-popup");
-	await reachSign(page, popup, path, "inside");
+	await reachSign(page, popup, path, "inside", beforeSave);
 	await expect(popup).toContainText("Written from inside the world.");
 	await page.waitForTimeout(600);
 	await shoot(page, "owner-3-saved-popup");

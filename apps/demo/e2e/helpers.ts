@@ -27,6 +27,8 @@ export interface CabnStoreSnapshot {
 	loading?: { active: boolean; visible: boolean; error: unknown };
 	focusedPortalPreview?: { portalId: string } | null;
 	petChatOpen?: boolean;
+	openSignPath?: string | null;
+	signDraft?: unknown;
 }
 
 // window.__cabnStore only exists when the page is loaded with ?e2e=1 — see
@@ -136,8 +138,11 @@ export async function walkToward(
 
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return;
-		const pos = (await getStoreState(page))?.playerPos;
+		const now = await getStoreState(page);
+		const pos = now?.playerPos;
 		if (!pos) break;
+		// A reader or chat an earlier click opened holds the player still.
+		if (now && holdsPlayer(now)) await closeHoldingPanels(page, now);
 		const dx = target.x - pos.x;
 		const dy = target.y - pos.y;
 		const dist = Math.hypot(dx, dy);
@@ -345,14 +350,15 @@ export async function clickWalkToward(
 		const dx = target.x - pos.x;
 		const dy = target.y - pos.y;
 		// A click can land on something beside the player instead of the
-		// ground: the pet trailing them (its chat opens) or an arch (its file
-		// opens), and either holds the player for the rest of the budget. Seen
+		// ground: the pet trailing them (its chat opens), a signpost (its
+		// reader opens; the scene then ignores clicks) or an arch (its file
+		// opens), and each holds the player for the rest of the budget. Seen
 		// nightly in art-polish, pets and monsters. Back out, and aim the next
 		// click off the line. Not a key step: on the runner one burst carried
 		// the player ~170px, and the click back hit the pet again (run
 		// 52398950262).
-		if (pre?.petChatOpen || (pre && pre.mode !== startMode)) {
-			if (pre.petChatOpen) await setPetChatOpen(page, false);
+		if (pre && (holdsPlayer(pre) || pre.mode !== startMode)) {
+			await closeHoldingPanels(page, pre);
 			if (pre.mode !== startMode) {
 				await holdKey(page, "Escape");
 				await expect
@@ -604,19 +610,34 @@ export async function openPortalFile(
 	).toBe("file");
 }
 
-function setPetChatOpen(page: Page, open: boolean): Promise<void> {
+/** A panel WorldScene holds the player still under, ignoring clicks: the pet's chat, a sign's reader or the owner's sign editor. */
+function holdsPlayer(s: CabnStoreSnapshot): boolean {
+	return !!s.petChatOpen || s.openSignPath != null || s.signDraft != null;
+}
+
+function closeHoldingPanels(page: Page, s: CabnStoreSnapshot): Promise<void> {
 	return page.evaluate(
-		(o) =>
-			(
+		({ chat, sign, draft }) => {
+			const st = (
 				window as unknown as {
 					__cabnStore: {
-						getState(): { setPetChatOpen(open: boolean): void };
+						getState(): {
+							setPetChatOpen(open: boolean): void;
+							setOpenSign(path: string | null): void;
+							setSignDraft(draft: null): void;
+						};
 					};
 				}
-			).__cabnStore
-				.getState()
-				.setPetChatOpen(o),
-		open,
+			).__cabnStore.getState();
+			if (chat) st.setPetChatOpen(false);
+			if (sign) st.setOpenSign(null);
+			if (draft) st.setSignDraft(null);
+		},
+		{
+			chat: !!s.petChatOpen,
+			sign: s.openSignPath != null,
+			draft: s.signDraft != null,
+		},
 	);
 }
 
