@@ -336,6 +336,7 @@ export async function clickWalkToward(
 	const startMode = (await getStoreState(page))?.mode;
 
 	let last: { x: number; y: number } | undefined;
+	let detour = false;
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return;
 		const pre = await getStoreState(page);
@@ -346,8 +347,10 @@ export async function clickWalkToward(
 		// A click can land on something beside the player instead of the
 		// ground: the pet trailing them (its chat opens) or an arch (its file
 		// opens), and either holds the player for the rest of the budget. Seen
-		// nightly in art-polish, pets and monsters. Back out, and step by key
-		// once so the next click starts from somewhere else.
+		// nightly in art-polish, pets and monsters. Back out, and aim the next
+		// click off the line. Not a key step: on the runner one burst carried
+		// the player ~170px, and the click back hit the pet again (run
+		// 52398950262).
 		if (pre?.petChatOpen || (pre && pre.mode !== startMode)) {
 			if (pre.petChatOpen) await setPetChatOpen(page, false);
 			if (pre.mode !== startMode) {
@@ -358,10 +361,7 @@ export async function clickWalkToward(
 					})
 					.toBe(startMode);
 			}
-			const keys: string[] = [];
-			if (Math.abs(dx) > 4) keys.push(dx > 0 ? "ArrowRight" : "ArrowLeft");
-			if (Math.abs(dy) > 4) keys.push(dy > 0 ? "ArrowDown" : "ArrowUp");
-			await holdKeys(page, keys, 100);
+			detour = true;
 			last = undefined;
 			continue;
 		}
@@ -382,8 +382,15 @@ export async function clickWalkToward(
 			scale: 1,
 		};
 		const hop = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
-		const ox = dx * hop * at.scale;
-		const oy = dy * hop * at.scale;
+		// A detour clicks 60° off the line, at least 80px out, clear of
+		// whatever stood on it; the next click heads for the target again.
+		const turn = detour ? Math.PI / 3 : 0;
+		const out = detour ? Math.max(1, 80 / Math.max(dist, 1)) : 1;
+		detour = false;
+		const rx = (dx * Math.cos(turn) - dy * Math.sin(turn)) * out;
+		const ry = (dx * Math.sin(turn) + dy * Math.cos(turn)) * out;
+		const ox = rx * hop * at.scale;
+		const oy = ry * hop * at.scale;
 		// Shortened along the same line, not clamped per axis (which would bend
 		// the walk), to stay CLICK_EDGE_PX inside the canvas, clear of the HUD
 		// overlays along its edges.
@@ -575,6 +582,15 @@ export async function openPortalFile(
 	await page.waitForTimeout(900);
 	const deadline = Date.now() + scaled(30_000);
 	while (Date.now() < deadline) {
+		// approachPortal's click-walk can enter the arch itself, and an entry
+		// can still be loading; an Enter after either types a newline into
+		// the file (run 52398950262).
+		const now = await getStoreState(page);
+		if (now?.mode === "file") return;
+		if (now?.loading?.active) {
+			await page.waitForTimeout(250);
+			continue;
+		}
 		await holdKey(page, "Enter");
 		const opened = Date.now() + scaled(5_000);
 		while (Date.now() < opened) {

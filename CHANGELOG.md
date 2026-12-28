@@ -31,6 +31,11 @@
     run-keys and shadow-owner use the shared walk; signs-owner re-picks the sign's orb hit
     when a walk to it stops short. towers, loading-screen-owner and owner-key scale their
     test timeouts.
+  - After the second run (52398950262): `openPortalFile` and shadow-owner no longer press Enter
+    once the file is open or loading (the approach's click-walk can enter the arch itself, and
+    the Enter typed a newline into the file); `clickWalkToward` recovers from a pet or arch
+    click with a click 60° off the line instead of a key step; art-polish and pets nudge the
+    player with a 120px click-walk, alternating sides, instead of a 30px key walk.
 
 ## 2026-12-23 — Rift CSP fix restored after #69's merge dropped it
 

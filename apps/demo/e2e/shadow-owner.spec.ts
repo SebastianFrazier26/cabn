@@ -542,11 +542,15 @@ async function walkToAndOpen(page: Page, portalId: string) {
 		last = now;
 		await page.waitForTimeout(150);
 	}
-	// Held across a frame, not press(): see smoke.spec.ts — Phaser's
-	// JustDown can miss a CDP down+up that lands inside one tick.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
+	// approachPortal's click-walk may have entered the arch already; an
+	// Enter then types a newline into the file (run 52398950262).
+	if ((await snap(page)).mode !== "file") {
+		// Held across a frame, not press(): see smoke.spec.ts — Phaser's
+		// JustDown can miss a CDP down+up that lands inside one tick.
+		await page.keyboard.down("Enter");
+		await page.waitForTimeout(150);
+		await page.keyboard.up("Enter");
+	}
 	await expect
 		.poll(async () => (await snap(page)).activePortalId, {
 			timeout: scaled(10_000),

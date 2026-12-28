@@ -4,13 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import {
-	clickWalkToward,
-	enterSampleCabin,
-	holdKey,
-	scaled,
-	walkToward,
-} from "./helpers";
+import { clickWalkToward, enterSampleCabin, holdKey, scaled } from "./helpers";
 
 // AI pets end to end, against a MOCKED provider (page.route): no real key
 // and no real provider request ever leaves the test browser. Covers setup
@@ -636,6 +630,7 @@ test("pets: every provider's out-of-credits message, all six pets, remember + fo
 	const start = (await state(page))?.playerPos ?? { x: 0, y: 0 };
 	await clickWalkToward(page, { x: start.x + 90, y: start.y + 40 }, 12);
 
+	let nudge = -120;
 	for (const [provider, expected] of Object.entries(CREDIT_ERRORS)) {
 		if (provider !== "ollama") {
 			await page.evaluate(
@@ -651,7 +646,11 @@ test("pets: every provider's out-of-credits message, all six pets, remember + fo
 			.not.toBeNull();
 		// Nudge the player so the pet walks, then let it settle for the shot.
 		const here = (await state(page))?.playerPos ?? start;
-		await walkToward(page, { x: here.x + 30, y: here.y }, 8);
+		// A click-walk 120px out, alternating sides: a 30px key nudge carried
+		// the player ~170px a burst on the runner, and its click-walk handover
+		// kept landing on the pet beside them (run 52398950262).
+		nudge = -nudge;
+		await clickWalkToward(page, { x: here.x + nudge, y: here.y }, 20);
 		await page.waitForTimeout(900);
 		const pet = (await state(page))?.petNpc;
 		await setTimeOfDay(page, "day");
