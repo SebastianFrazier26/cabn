@@ -24,6 +24,13 @@
     the runner the one shot often caught it dimmed, with no gold pixel to measure.
   - New `E2E_CPU_THROTTLE=N` switch (CDP CPU throttling) reproduces the runner's frame rate
     locally; under it, `main` failed four of these specs with the nightly's own errors.
+  - After the first dispatched run on the branch (52391123723): summoned walks on the runner
+    stop every ~85px with nothing in the way, so `walkToPortal` re-summons after 4s (scaled)
+    without movement instead of 20s, up to the overall budget; `openPortalFile` and
+    shadow-owner close the gap between focus (100px) and Enter (70px) with `approachPortal`;
+    run-keys and shadow-owner use the shared walk; signs-owner re-picks the sign's orb hit
+    when a walk to it stops short. towers, loading-screen-owner and owner-key scale their
+    test timeouts.
 
 ## 2026-12-23 — Rift CSP fix restored after #69's merge dropped it
 

@@ -134,6 +134,33 @@ async function orbSearch(
 }
 
 /**
+ * Waits for the popup of the sign at `path`; when a walk to it stops short,
+ * picks the sign's orb hit again, which walks there again, as a player
+ * would. Nightly (run 52391123723) the walk a save starts stopped before
+ * the sign's reach with nothing in the way.
+ */
+async function reachSign(
+	page: Page,
+	popup: Locator,
+	path: string,
+	query: string,
+) {
+	const deadline = Date.now() + scaled(90_000);
+	while (Date.now() < deadline) {
+		const arrived = await expect(popup)
+			.toHaveAttribute("data-sign-path", path, { timeout: scaled(8_000) })
+			.then(() => true)
+			.catch(() => false);
+		if (arrived) return;
+		await orbSearch(page, query, { keepOpen: true });
+		await page
+			.locator(".cabn-crystal-ball-content li", { hasText: path })
+			.click();
+	}
+	await expect(popup).toHaveAttribute("data-sign-path", path);
+}
+
+/**
  * Enter at a sign's popup, else a click on the popup ("Enter or click to
  * read"). Nightly, Enter went unanswered: the search hit's walk stopped the
  * player beside an arch, nearer the arch than the sign, which Enter then
@@ -252,8 +279,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 
 	// Saving walks the player over; the popup shows the new sign.
 	const popup = page.getByTestId("sign-popup");
-	await expect(popup).toBeVisible({ timeout: scaled(15_000) });
-	await expect(popup).toHaveAttribute("data-sign-path", path);
+	await reachSign(page, popup, path, "inside");
 	await expect(popup).toContainText("Written from inside the world.");
 	await page.waitForTimeout(600);
 	await shoot(page, "owner-3-saved-popup");
@@ -276,8 +302,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	await page
 		.locator(".cabn-crystal-ball-content li", { hasText: path })
 		.click();
-	await expect(popup).toBeVisible({ timeout: scaled(15_000) });
-	await expect(popup).toHaveAttribute("data-sign-path", path);
+	await reachSign(page, popup, path, "inside");
 
 	// Edit: same file, new text.
 	const reader = page.getByTestId("sign-reader");
@@ -289,6 +314,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	await page.keyboard.press("Control+s");
 	await expect(editor).toBeHidden();
 	await expect.poll(async () => readFile(onDisk, "utf8")).toContain("Edited.");
+	await reachSign(page, popup, path, "edited");
 	await expect(popup).toContainText("Edited.", { timeout: scaled(15_000) });
 	expect(await orbSearch(page, "edited")).toContain(path);
 	expect(await orbSearch(page, "inside")).not.toContain(path);

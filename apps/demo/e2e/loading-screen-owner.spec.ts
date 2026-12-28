@@ -125,7 +125,7 @@ function snap(page: Page): Promise<Snapshot> {
 test("owner: a slow layer fetch shows the panel, and inside the layer it wears the layer's tokens", async ({
 	page,
 }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(scaled(150_000));
 	const pageErrors: string[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	await page.setViewportSize({ width: 1280, height: 800 });

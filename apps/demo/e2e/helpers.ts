@@ -494,15 +494,20 @@ export async function waitUntilStill(
  * software-GL or CPU-contended runner renders, so 20s flaked. The walker
  * steers in a straight line and gives up when a collider stops it (an arch
  * or an orbiting monster beside the route; seen ~1 run in 3 at 120px out), so
- * when the player has stopped moving for 20s without focus the walk is
- * summoned again from where they stand, up to 3 times, as a player would.
+ * when the player has stopped moving without focus the walk is summoned
+ * again from where they stand, as a player would. On the nightly runner the
+ * walk also stops with nothing in the way, every ~85px (run 52391123723:
+ * four summons, 85px each, 60s apart, toward config/settings.json; probably
+ * the walker's progress watchdog reading one long frame as "stuck"), so a
+ * stall is 4s (scaled), not 20s, and the restarts are bounded only by the
+ * overall budget.
  */
 async function waitForFocus(
 	page: Page,
 	portalId: string,
 	readFocused: () => Promise<string | null | undefined>,
 ): Promise<void> {
-	const STALL_MS = scaled(20_000);
+	const STALL_MS = scaled(4_000);
 	const deadline = Date.now() + scaled(120_000);
 	let restarts = 0;
 	let last = (await getStoreState(page))?.playerPos;
@@ -513,7 +518,7 @@ async function waitForFocus(
 		if (pos && last && Math.hypot(pos.x - last.x, pos.y - last.y) > 1) {
 			lastMoved = Date.now();
 		} else if (Date.now() - lastMoved > STALL_MS) {
-			if (restarts++ >= 3) break;
+			if (restarts++ >= 30) break;
 			await summonWalk(page, portalId);
 			lastMoved = Date.now();
 		}
@@ -566,6 +571,7 @@ export async function openPortalFile(
 		(await getStoreState(page))?.focusedPortalPreview?.portalId,
 ): Promise<void> {
 	await walkToPortal(page, portalId, readFocused);
+	await approachPortal(page, portalId);
 	await page.waitForTimeout(900);
 	const deadline = Date.now() + scaled(30_000);
 	while (Date.now() < deadline) {
@@ -596,4 +602,40 @@ function setPetChatOpen(page: Page, open: boolean): Promise<void> {
 				.setPetChatOpen(o),
 		open,
 	);
+}
+
+/** WorldScene's PORTAL_ENTER_RADIUS (70) less a margin. */
+const PORTAL_ENTER_WITHIN_PX = 60;
+
+/**
+ * Focus (100px) reaches further than Enter (70px), and on the nightly runner
+ * the summoned walk sometimes gives up in between (run 52391123723: stopped
+ * 86px from lib/utils.py, focused, and Enter did nothing). From there, walk
+ * on to the arch; a click-walk that enters it on the way counts.
+ */
+export async function approachPortal(
+	page: Page,
+	portalId: string,
+): Promise<void> {
+	const arch = await page.evaluate((id) => {
+		const game = (
+			window as unknown as {
+				__cabnGame?: {
+					scene: {
+						getScene(key: string): {
+							portalWorldPos?: Map<string, { x: number; y: number }>;
+						} | null;
+					};
+				};
+			}
+		).__cabnGame;
+		return game?.scene.getScene("world")?.portalWorldPos?.get(id) ?? null;
+	}, portalId);
+	const pos = (await getStoreState(page))?.playerPos;
+	if (!arch || !pos) return;
+	if (Math.hypot(arch.x - pos.x, arch.y - pos.y) <= PORTAL_ENTER_WITHIN_PX)
+		return;
+	await standWithin(page, arch, PORTAL_ENTER_WITHIN_PX - 20, {
+		until: async () => (await getStoreState(page))?.mode !== "world",
+	});
 }

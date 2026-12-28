@@ -83,7 +83,7 @@ function startServe(
 }
 
 test.beforeAll(async () => {
-	test.setTimeout(90_000);
+	test.setTimeout(scaled(90_000));
 	root = await mkdtemp(join(tmpdir(), "cabn-towers-"));
 	for (const [path, text] of Object.entries(FIXTURE)) {
 		await mkdir(dirname(join(root, path)), { recursive: true });
