@@ -24,7 +24,9 @@ export interface CabnStoreSnapshot {
 	activeWorldBase: string | null;
 	playerPos: { x: number; y: number };
 	monsters: { species: string }[];
-	loading?: { active: boolean; visible: boolean };
+	loading?: { active: boolean; visible: boolean; error: unknown };
+	focusedPortalPreview?: { portalId: string } | null;
+	petChatOpen?: boolean;
 }
 
 // window.__cabnStore only exists when the page is loaded with ?e2e=1 — see
@@ -237,9 +239,16 @@ export async function enterCabin(
 	// toward the cabin lands on the cabin, whose arrival goes in by itself.
 	// Walking on after that would steer the world's player to the shelf's
 	// coordinates, so the walk stops the moment the entry starts.
+	// A load that already failed counts too: on a slow runner the click-walk's
+	// own entry can 404 before this reads the store, and the Enter pressed
+	// below would then land on the error panel's focused "Back to shelf".
 	const entering = async () => {
 		const s = await getStoreState(page);
-		return s?.activeWorldBase != null || s?.loading?.active === true;
+		return (
+			s?.activeWorldBase != null ||
+			s?.loading?.active === true ||
+			s?.loading?.error != null
+		);
 	};
 	// The shelf's own load holds the loading flag too; past it, the flag means
 	// the entry.
@@ -324,14 +333,38 @@ export async function clickWalkToward(
 	const box = await canvas.boundingBox();
 	if (!box) throw new Error("canvas has no bounding box");
 	const reach = Math.min(box.width, box.height) / 2 - 80;
+	const startMode = (await getStoreState(page))?.mode;
 
 	let last: { x: number; y: number } | undefined;
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return;
-		const pos = (await getStoreState(page))?.playerPos;
+		const pre = await getStoreState(page);
+		const pos = pre?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
 		const dy = target.y - pos.y;
+		// A click can land on something beside the player instead of the
+		// ground: the pet trailing them (its chat opens) or an arch (its file
+		// opens), and either holds the player for the rest of the budget. Seen
+		// nightly in art-polish, pets and monsters. Back out, and step by key
+		// once so the next click starts from somewhere else.
+		if (pre?.petChatOpen || (pre && pre.mode !== startMode)) {
+			if (pre.petChatOpen) await setPetChatOpen(page, false);
+			if (pre.mode !== startMode) {
+				await holdKey(page, "Escape");
+				await expect
+					.poll(async () => (await getStoreState(page))?.mode, {
+						timeout: scaled(15_000),
+					})
+					.toBe(startMode);
+			}
+			const keys: string[] = [];
+			if (Math.abs(dx) > 4) keys.push(dx > 0 ? "ArrowRight" : "ArrowLeft");
+			if (Math.abs(dy) > 4) keys.push(dy > 0 ? "ArrowDown" : "ArrowUp");
+			await holdKeys(page, keys, 100);
+			last = undefined;
+			continue;
+		}
 		const dist = Math.hypot(dx, dy);
 		if (dist <= withinPx) return;
 		const moving =
@@ -517,4 +550,50 @@ export async function walkToPortal(
 	await waitForFocus(page, portalId, readFocused);
 	await waitUntilStill(page);
 	return (await getStoreState(page))?.playerPos ?? { x: 0, y: 0 };
+}
+
+/**
+ * walkToPortal to `portalId`, then Enter until its file view is up. One
+ * Enter can go unanswered on a slow runner (the summoned walk's last frames
+ * still under way, or the view's lazy chunk loading), so it is pressed again
+ * after a while; a second Enter while the file is already opening is ignored
+ * once the mode has changed, and the loop stops there.
+ */
+export async function openPortalFile(
+	page: Page,
+	portalId: string,
+	readFocused: () => Promise<string | null | undefined> = async () =>
+		(await getStoreState(page))?.focusedPortalPreview?.portalId,
+): Promise<void> {
+	await walkToPortal(page, portalId, readFocused);
+	await page.waitForTimeout(900);
+	const deadline = Date.now() + scaled(30_000);
+	while (Date.now() < deadline) {
+		await holdKey(page, "Enter");
+		const opened = Date.now() + scaled(5_000);
+		while (Date.now() < opened) {
+			if ((await getStoreState(page))?.mode === "file") return;
+			await page.waitForTimeout(250);
+		}
+	}
+	expect(
+		(await getStoreState(page))?.mode,
+		`Enter at ${portalId} never opened its file`,
+	).toBe("file");
+}
+
+function setPetChatOpen(page: Page, open: boolean): Promise<void> {
+	return page.evaluate(
+		(o) =>
+			(
+				window as unknown as {
+					__cabnStore: {
+						getState(): { setPetChatOpen(open: boolean): void };
+					};
+				}
+			).__cabnStore
+				.getState()
+				.setPetChatOpen(o),
+		open,
+	);
 }

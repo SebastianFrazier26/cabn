@@ -11,7 +11,7 @@ import { PNG } from "pngjs";
 // "not too wide" sanity check both the old and new geometry would pass.
 import { caretGeometry } from "../../../packages/engine/dist/systems/caretMotion.js";
 import { expect, test } from "./cspGuard";
-import { enterSampleCabin, holdKey, scaled } from "./helpers";
+import { enterSampleCabin, openPortalFile, scaled } from "./helpers";
 
 // Pixel-level regression for the file view's inline caret (2026-09-29: it
 // used to sit on top of the glyph beside a clicked boundary instead of in
@@ -37,31 +37,7 @@ const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
 const FILE = "config/settings.json";
 
 async function enterFile(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as { __cabnBus: { emit(e: string, p: unknown): void } }
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await page.waitForFunction(
-		(id) =>
-			(
-				window as unknown as {
-					__cabnStore: {
-						getState(): { focusedPortalPreview: { portalId: string } | null };
-					};
-				}
-			).__cabnStore.getState().focusedPortalPreview?.portalId === id,
-		portalId,
-		{ timeout: scaled(20_000) },
-	);
-	await page.waitForTimeout(900);
-	await holdKey(page, "Enter");
-	await page.waitForFunction(
-		() =>
-			(
-				window as unknown as { __cabnStore: { getState(): { mode: string } } }
-			).__cabnStore.getState().mode === "file",
-	);
+	await openPortalFile(page, portalId);
 	await page.waitForFunction(
 		() =>
 			document.activeElement?.getAttribute("data-testid") ===
@@ -216,30 +192,40 @@ for (const dpr of [1, 2]) {
 				width: Math.round(6 * geom.charWidth),
 				height: 24,
 			};
-			const shot = PNG.sync.read(await page.screenshot({ clip }));
-			await shoot(page, `caret-dpr${dpr}`, clip);
-
-			// PALETTE.gold (0xe99b33) never appears in plain code text, only in
-			// the caret's own accent — so its x-extent is the caret's footprint,
-			// uncontaminated by same-colour (ink) text pixels underneath it.
+			// The idle caret blinks to 20% alpha every 530ms of game time, and a
+			// dimmed caret has no gold pixel. Here a screenshot lands right after
+			// the click, inside the solid phase, but on the nightly runner it
+			// often fell in a dim one (minX stayed Infinity). Shoot until the
+			// caret is solid.
+			let shot = PNG.sync.read(await page.screenshot({ clip }));
 			let minX = Number.POSITIVE_INFINITY;
 			let maxX = Number.NEGATIVE_INFINITY;
-			for (let y = 0; y < shot.height; y++) {
-				for (let x = 0; x < shot.width; x++) {
-					const i = (shot.width * y + x) << 2;
-					const r = shot.data[i] ?? 0;
-					const g = shot.data[i + 1] ?? 0;
-					const b = shot.data[i + 2] ?? 0;
-					const isGold =
-						Math.abs(r - 0xe9) < 30 &&
-						Math.abs(g - 0x9b) < 30 &&
-						Math.abs(b - 0x33) < 30;
-					if (isGold) {
-						minX = Math.min(minX, x);
-						maxX = Math.max(maxX, x);
+			const goldDeadline = Date.now() + scaled(10_000);
+			for (;;) {
+				// PALETTE.gold (0xe99b33) never appears in plain code text, only in
+				// the caret's own accent — so its x-extent is the caret's footprint,
+				// uncontaminated by same-colour (ink) text pixels underneath it.
+				for (let y = 0; y < shot.height; y++) {
+					for (let x = 0; x < shot.width; x++) {
+						const i = (shot.width * y + x) << 2;
+						const r = shot.data[i] ?? 0;
+						const g = shot.data[i + 1] ?? 0;
+						const b = shot.data[i + 2] ?? 0;
+						const isGold =
+							Math.abs(r - 0xe9) < 30 &&
+							Math.abs(g - 0x9b) < 30 &&
+							Math.abs(b - 0x33) < 30;
+						if (isGold) {
+							minX = Math.min(minX, x);
+							maxX = Math.max(maxX, x);
+						}
 					}
 				}
+				if (minX < maxX || Date.now() > goldDeadline) break;
+				await page.waitForTimeout(150);
+				shot = PNG.sync.read(await page.screenshot({ clip }));
 			}
+			await shoot(page, `caret-dpr${dpr}`, clip);
 			expect(minX).toBeLessThan(maxX);
 			const physicalPxPerCss = shot.width / clip.width;
 			const footprintCenterCss =

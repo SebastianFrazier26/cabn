@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { enterSampleWorld, scaled, walkToPortal, walkToward } from "./helpers";
+import { enterSampleWorld, scaled, standWithin, walkToPortal } from "./helpers";
 
 // A url arch's live mini-page is a DOM layer over the canvas, so monsters on
 // that arch fly a wider orbit that never passes under it; the docked page
@@ -179,7 +179,9 @@ for (const viewport of [
 		expect(archWorld).not.toBeNull();
 		if (!archWorld) return;
 		// Inside the live page's approach radius (150), outside the dock's (100).
-		await walkToward(page, { x: archWorld.x, y: archWorld.y + 128 }, 8);
+		// standWithin, not walkToward: on a slow runner walkToward hands back
+		// "near enough", which left the player inside the dock's radius.
+		await standWithin(page, { x: archWorld.x, y: archWorld.y + 128 }, 12);
 		await expect
 			.poll(async () => (await state(page))?.focused ?? null)
 			.toBeNull();
@@ -241,7 +243,7 @@ for (const viewport of [
 		await shoot(page, `${viewport.width}-docked`);
 
 		// Leaving the portal brings the minimap back.
-		await walkToward(page, { x: archWorld.x, y: archWorld.y + 190 }, 10);
+		await standWithin(page, { x: archWorld.x, y: archWorld.y + 190 }, 12);
 		await expect(page.getByTestId("world-minimap")).toBeVisible();
 		expect(errors).toEqual([]);
 	});
@@ -264,10 +266,14 @@ test("at 1280 with no monsters on the web arch the dock keeps today's spot and w
 		"true",
 		{ timeout: scaled(5000) },
 	);
-	await page.waitForTimeout(500);
 	const dock = page.getByTestId("portal-preview-dock");
 	await expect(dock).toHaveAttribute("data-dock-side", "right");
+	// Placement follows the arch's on-screen rect every frame, and the camera
+	// is still easing onto the player for a while at a few frames a second
+	// (nightly: 472 after a fixed 500ms). Polled until it settles.
+	await expect
+		.poll(async () => (await box(page, "portal-preview-dock"))?.w)
+		.toBeCloseTo(480, 0);
 	const b = await box(page, "portal-preview-dock");
-	expect(b?.w).toBeCloseTo(480, 0);
 	expect((b?.x ?? 0) + (b?.w ?? 0)).toBeCloseTo(1280 - 16, 0);
 });

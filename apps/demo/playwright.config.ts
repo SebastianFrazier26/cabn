@@ -29,6 +29,9 @@ export default defineConfig({
 	// test-level timeout fires first with a less useful error. Stretched by the
 	// same E2E_TIME_SCALE as e2e/helpers.ts's budgets (see TIME_SCALE there).
 	timeout: 120_000 * TIME_SCALE,
+	// expect()'s own 5s default was the one wait left unscaled: on the nightly
+	// runner a file view or panel can take longer than that to appear.
+	expect: { timeout: 5_000 * TIME_SCALE },
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

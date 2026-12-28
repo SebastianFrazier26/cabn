@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
 import {
 	enterSampleCabin,
-	holdKey,
+	openPortalFile,
 	scaled,
 	WORLD_LOAD_TIMEOUT_MS,
 } from "./helpers";
@@ -32,31 +32,7 @@ const TAKE_SHOTS = process.env.CABN_REVIEW_SHOTS === "1";
 const FILE = "lib/utils.py"; // has a gremlin in the sample world (see monsters.spec.ts)
 
 async function enterFile(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as { __cabnBus: { emit(e: string, p: unknown): void } }
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await page.waitForFunction(
-		(id) =>
-			(
-				window as unknown as {
-					__cabnStore: {
-						getState(): { focusedPortalPreview: { portalId: string } | null };
-					};
-				}
-			).__cabnStore.getState().focusedPortalPreview?.portalId === id,
-		portalId,
-		{ timeout: scaled(20_000) },
-	);
-	await page.waitForTimeout(900);
-	await holdKey(page, "Enter");
-	await page.waitForFunction(
-		() =>
-			(
-				window as unknown as { __cabnStore: { getState(): { mode: string } } }
-			).__cabnStore.getState().mode === "file",
-	);
+	await openPortalFile(page, portalId);
 	await page.waitForFunction(
 		() =>
 			document.activeElement?.getAttribute("data-testid") ===

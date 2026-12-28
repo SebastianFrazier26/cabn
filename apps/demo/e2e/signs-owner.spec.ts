@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
@@ -133,10 +133,29 @@ async function orbSearch(
 	return rows;
 }
 
+/**
+ * Enter at a sign's popup, else a click on the popup ("Enter or click to
+ * read"). Nightly, Enter went unanswered: the search hit's walk stopped the
+ * player beside an arch, nearer the arch than the sign, which Enter then
+ * prefers. The click reads the sign the popup shows wherever the player
+ * stopped.
+ */
+async function openSignReader(page: Page, reader: Locator, popup: Locator) {
+	await page.keyboard.down("Enter");
+	await page.waitForTimeout(150);
+	await page.keyboard.up("Enter");
+	const opened = await reader
+		.waitFor({ state: "visible", timeout: scaled(3_000) })
+		.then(() => true)
+		.catch(() => false);
+	if (!opened) await popup.click();
+	await expect(reader).toBeVisible();
+}
+
 test("owner: place a sign, it lands on disk and in the world, edit and delete it", async ({
 	page,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(scaled(120_000));
 	const pageErrors: string[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -261,11 +280,8 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	await expect(popup).toHaveAttribute("data-sign-path", path);
 
 	// Edit: same file, new text.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
 	const reader = page.getByTestId("sign-reader");
-	await expect(reader).toBeVisible();
+	await openSignReader(page, reader, popup);
 	await reader.getByTestId("sign-edit").click();
 	await expect(editor).toBeVisible();
 	await expect(page.getByTestId("sign-editor-file")).toHaveValue(path);
@@ -278,10 +294,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	expect(await orbSearch(page, "inside")).not.toContain(path);
 
 	// Delete, with its confirmation step.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
-	await expect(reader).toBeVisible();
+	await openSignReader(page, reader, popup);
 	await reader.getByTestId("sign-delete").click();
 	await reader.getByTestId("sign-delete-confirm").click();
 	await expect(reader).toBeHidden();

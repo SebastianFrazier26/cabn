@@ -35,7 +35,22 @@ const FULL_RES_SPECS = [
 export const test = base.extend<{
 	cspViolations: CspViolation[];
 	lowRes: undefined;
+	cpuThrottle: undefined;
 }>({
+	// E2E_CPU_THROTTLE=N slows the page's main thread N times (CDP), so a fast
+	// machine renders the few frames a second the nightly runner does and its
+	// timing failures reproduce locally. Unset: no change.
+	cpuThrottle: [
+		async ({ page }, use) => {
+			const rate = Number(process.env.E2E_CPU_THROTTLE ?? 0);
+			if (rate > 1) {
+				const cdp = await page.context().newCDPSession(page);
+				await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+			}
+			await use(undefined);
+		},
+		{ auto: true },
+	],
 	// CABN_E2E_LOWRES=N renders the game's WebGL buffer N times smaller per
 	// axis (see src/e2eLowRes.ts) to relieve CI's software-GL fill rate.
 	lowRes: [

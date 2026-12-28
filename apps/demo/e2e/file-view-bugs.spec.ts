@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { enterSampleCabin, holdKey, scaled } from "./helpers";
+import { enterSampleCabin, openPortalFile, scaled } from "./helpers";
 
 // Regressions for two file-view bugs (2026-09-28):
 // - clicking an enchanted markdown line placed the caret by the raw-source
@@ -82,19 +82,7 @@ async function caretFocused(page: Page) {
 }
 
 async function enterFile(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as { __cabnBus: { emit(e: string, p: unknown): void } }
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await expect
-		.poll(async () => (await state(page))?.focusedPortalPreview?.portalId, {
-			timeout: scaled(20_000),
-		})
-		.toBe(portalId);
-	await page.waitForTimeout(900);
-	await holdKey(page, "Enter");
-	await expect.poll(async () => (await state(page))?.mode).toBe("file");
+	await openPortalFile(page, portalId);
 	await caretFocused(page);
 	await page.waitForTimeout(600);
 }
