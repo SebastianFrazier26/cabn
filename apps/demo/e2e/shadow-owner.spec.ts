@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { CabnStore } from "../../../packages/engine/src/bridge/store.js";
+import { approachPortal, walkToPortal } from "./helpers";
 import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
@@ -516,16 +517,11 @@ async function waitForWorld(page: Page) {
 }
 
 async function walkToAndOpen(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as {
-				__cabnBus: { emit(e: string, p: unknown): void };
-			}
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await expect
-		.poll(async () => (await snap(page)).focused, { timeout: scaled(90_000) })
-		.toBe(portalId);
+	// The shared walk re-summons a walk that stalled against a collider, and
+	// approachPortal closes the gap between focus (100px) and Enter (70px)
+	// that the nightly runner's walks sometimes stop in.
+	await walkToPortal(page, portalId, async () => (await snap(page)).focused);
+	await approachPortal(page, portalId);
 	const clusterId = (await snap(page)).portals.find(
 		(p) => p.id === portalId,
 	)?.clusterId;
@@ -546,11 +542,15 @@ async function walkToAndOpen(page: Page, portalId: string) {
 		last = now;
 		await page.waitForTimeout(150);
 	}
-	// Held across a frame, not press(): see smoke.spec.ts — Phaser's
-	// JustDown can miss a CDP down+up that lands inside one tick.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
+	// approachPortal's click-walk may have entered the arch already; an
+	// Enter then types a newline into the file (run 52398950262).
+	if ((await snap(page)).mode !== "file") {
+		// Held across a frame, not press(): see smoke.spec.ts — Phaser's
+		// JustDown can miss a CDP down+up that lands inside one tick.
+		await page.keyboard.down("Enter");
+		await page.waitForTimeout(150);
+		await page.keyboard.up("Enter");
+	}
 	await expect
 		.poll(async () => (await snap(page)).activePortalId, {
 			timeout: scaled(10_000),

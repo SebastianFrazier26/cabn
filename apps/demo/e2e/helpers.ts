@@ -24,7 +24,11 @@ export interface CabnStoreSnapshot {
 	activeWorldBase: string | null;
 	playerPos: { x: number; y: number };
 	monsters: { species: string }[];
-	loading?: { active: boolean; visible: boolean };
+	loading?: { active: boolean; visible: boolean; error: unknown };
+	focusedPortalPreview?: { portalId: string } | null;
+	petChatOpen?: boolean;
+	openSignPath?: string | null;
+	signDraft?: unknown;
 }
 
 // window.__cabnStore only exists when the page is loaded with ?e2e=1 — see
@@ -134,8 +138,11 @@ export async function walkToward(
 
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return;
-		const pos = (await getStoreState(page))?.playerPos;
+		const now = await getStoreState(page);
+		const pos = now?.playerPos;
 		if (!pos) break;
+		// A reader or chat an earlier click opened holds the player still.
+		if (now && holdsPlayer(now)) await closeHoldingPanels(page, now);
 		const dx = target.x - pos.x;
 		const dy = target.y - pos.y;
 		const dist = Math.hypot(dx, dy);
@@ -237,9 +244,16 @@ export async function enterCabin(
 	// toward the cabin lands on the cabin, whose arrival goes in by itself.
 	// Walking on after that would steer the world's player to the shelf's
 	// coordinates, so the walk stops the moment the entry starts.
+	// A load that already failed counts too: on a slow runner the click-walk's
+	// own entry can 404 before this reads the store, and the Enter pressed
+	// below would then land on the error panel's focused "Back to shelf".
 	const entering = async () => {
 		const s = await getStoreState(page);
-		return s?.activeWorldBase != null || s?.loading?.active === true;
+		return (
+			s?.activeWorldBase != null ||
+			s?.loading?.active === true ||
+			s?.loading?.error != null
+		);
 	};
 	// The shelf's own load holds the loading flag too; past it, the flag means
 	// the entry.
@@ -324,14 +338,39 @@ export async function clickWalkToward(
 	const box = await canvas.boundingBox();
 	if (!box) throw new Error("canvas has no bounding box");
 	const reach = Math.min(box.width, box.height) / 2 - 80;
+	const startMode = (await getStoreState(page))?.mode;
 
 	let last: { x: number; y: number } | undefined;
+	let detour = false;
 	while (Date.now() < deadline) {
 		if (await options.until?.()) return;
-		const pos = (await getStoreState(page))?.playerPos;
+		const pre = await getStoreState(page);
+		const pos = pre?.playerPos;
 		if (!pos) break;
 		const dx = target.x - pos.x;
 		const dy = target.y - pos.y;
+		// A click can land on something beside the player instead of the
+		// ground: the pet trailing them (its chat opens), a signpost (its
+		// reader opens; the scene then ignores clicks) or an arch (its file
+		// opens), and each holds the player for the rest of the budget. Seen
+		// nightly in art-polish, pets and monsters. Back out, and aim the next
+		// click off the line. Not a key step: on the runner one burst carried
+		// the player ~170px, and the click back hit the pet again (run
+		// 52398950262).
+		if (pre && (holdsPlayer(pre) || pre.mode !== startMode)) {
+			await closeHoldingPanels(page, pre);
+			if (pre.mode !== startMode) {
+				await holdKey(page, "Escape");
+				await expect
+					.poll(async () => (await getStoreState(page))?.mode, {
+						timeout: scaled(15_000),
+					})
+					.toBe(startMode);
+			}
+			detour = true;
+			last = undefined;
+			continue;
+		}
 		const dist = Math.hypot(dx, dy);
 		if (dist <= withinPx) return;
 		const moving =
@@ -349,8 +388,15 @@ export async function clickWalkToward(
 			scale: 1,
 		};
 		const hop = dist * at.scale > reach ? reach / (dist * at.scale) : 1;
-		const ox = dx * hop * at.scale;
-		const oy = dy * hop * at.scale;
+		// A detour clicks 60° off the line, at least 80px out, clear of
+		// whatever stood on it; the next click heads for the target again.
+		const turn = detour ? Math.PI / 3 : 0;
+		const out = detour ? Math.max(1, 80 / Math.max(dist, 1)) : 1;
+		detour = false;
+		const rx = (dx * Math.cos(turn) - dy * Math.sin(turn)) * out;
+		const ry = (dx * Math.sin(turn) + dy * Math.cos(turn)) * out;
+		const ox = rx * hop * at.scale;
+		const oy = ry * hop * at.scale;
 		// Shortened along the same line, not clamped per axis (which would bend
 		// the walk), to stay CLICK_EDGE_PX inside the canvas, clear of the HUD
 		// overlays along its edges.
@@ -461,15 +507,20 @@ export async function waitUntilStill(
  * software-GL or CPU-contended runner renders, so 20s flaked. The walker
  * steers in a straight line and gives up when a collider stops it (an arch
  * or an orbiting monster beside the route; seen ~1 run in 3 at 120px out), so
- * when the player has stopped moving for 20s without focus the walk is
- * summoned again from where they stand, up to 3 times, as a player would.
+ * when the player has stopped moving without focus the walk is summoned
+ * again from where they stand, as a player would. On the nightly runner the
+ * walk also stops with nothing in the way, every ~85px (run 52391123723:
+ * four summons, 85px each, 60s apart, toward config/settings.json; probably
+ * the walker's progress watchdog reading one long frame as "stuck"), so a
+ * stall is 4s (scaled), not 20s, and the restarts are bounded only by the
+ * overall budget.
  */
 async function waitForFocus(
 	page: Page,
 	portalId: string,
 	readFocused: () => Promise<string | null | undefined>,
 ): Promise<void> {
-	const STALL_MS = scaled(20_000);
+	const STALL_MS = scaled(4_000);
 	const deadline = Date.now() + scaled(120_000);
 	let restarts = 0;
 	let last = (await getStoreState(page))?.playerPos;
@@ -480,7 +531,7 @@ async function waitForFocus(
 		if (pos && last && Math.hypot(pos.x - last.x, pos.y - last.y) > 1) {
 			lastMoved = Date.now();
 		} else if (Date.now() - lastMoved > STALL_MS) {
-			if (restarts++ >= 3) break;
+			if (restarts++ >= 30) break;
 			await summonWalk(page, portalId);
 			lastMoved = Date.now();
 		}
@@ -517,4 +568,111 @@ export async function walkToPortal(
 	await waitForFocus(page, portalId, readFocused);
 	await waitUntilStill(page);
 	return (await getStoreState(page))?.playerPos ?? { x: 0, y: 0 };
+}
+
+/**
+ * walkToPortal to `portalId`, then Enter until its file view is up. One
+ * Enter can go unanswered on a slow runner (the summoned walk's last frames
+ * still under way, or the view's lazy chunk loading), so it is pressed again
+ * after a while; a second Enter while the file is already opening is ignored
+ * once the mode has changed, and the loop stops there.
+ */
+export async function openPortalFile(
+	page: Page,
+	portalId: string,
+	readFocused: () => Promise<string | null | undefined> = async () =>
+		(await getStoreState(page))?.focusedPortalPreview?.portalId,
+): Promise<void> {
+	await walkToPortal(page, portalId, readFocused);
+	await approachPortal(page, portalId);
+	await page.waitForTimeout(900);
+	const deadline = Date.now() + scaled(30_000);
+	while (Date.now() < deadline) {
+		// approachPortal's click-walk can enter the arch itself, and an entry
+		// can still be loading; an Enter after either types a newline into
+		// the file (run 52398950262).
+		const now = await getStoreState(page);
+		if (now?.mode === "file") return;
+		if (now?.loading?.active) {
+			await page.waitForTimeout(250);
+			continue;
+		}
+		await holdKey(page, "Enter");
+		const opened = Date.now() + scaled(5_000);
+		while (Date.now() < opened) {
+			if ((await getStoreState(page))?.mode === "file") return;
+			await page.waitForTimeout(250);
+		}
+	}
+	expect(
+		(await getStoreState(page))?.mode,
+		`Enter at ${portalId} never opened its file`,
+	).toBe("file");
+}
+
+/** A panel WorldScene holds the player still under, ignoring clicks: the pet's chat, a sign's reader or the owner's sign editor. */
+function holdsPlayer(s: CabnStoreSnapshot): boolean {
+	return !!s.petChatOpen || s.openSignPath != null || s.signDraft != null;
+}
+
+function closeHoldingPanels(page: Page, s: CabnStoreSnapshot): Promise<void> {
+	return page.evaluate(
+		({ chat, sign, draft }) => {
+			const st = (
+				window as unknown as {
+					__cabnStore: {
+						getState(): {
+							setPetChatOpen(open: boolean): void;
+							setOpenSign(path: string | null): void;
+							setSignDraft(draft: null): void;
+						};
+					};
+				}
+			).__cabnStore.getState();
+			if (chat) st.setPetChatOpen(false);
+			if (sign) st.setOpenSign(null);
+			if (draft) st.setSignDraft(null);
+		},
+		{
+			chat: !!s.petChatOpen,
+			sign: s.openSignPath != null,
+			draft: s.signDraft != null,
+		},
+	);
+}
+
+/** WorldScene's PORTAL_ENTER_RADIUS (70) less a margin. */
+const PORTAL_ENTER_WITHIN_PX = 60;
+
+/**
+ * Focus (100px) reaches further than Enter (70px), and on the nightly runner
+ * the summoned walk sometimes gives up in between (run 52391123723: stopped
+ * 86px from lib/utils.py, focused, and Enter did nothing). From there, walk
+ * on to the arch; a click-walk that enters it on the way counts.
+ */
+export async function approachPortal(
+	page: Page,
+	portalId: string,
+): Promise<void> {
+	const arch = await page.evaluate((id) => {
+		const game = (
+			window as unknown as {
+				__cabnGame?: {
+					scene: {
+						getScene(key: string): {
+							portalWorldPos?: Map<string, { x: number; y: number }>;
+						} | null;
+					};
+				};
+			}
+		).__cabnGame;
+		return game?.scene.getScene("world")?.portalWorldPos?.get(id) ?? null;
+	}, portalId);
+	const pos = (await getStoreState(page))?.playerPos;
+	if (!arch || !pos) return;
+	if (Math.hypot(arch.x - pos.x, arch.y - pos.y) <= PORTAL_ENTER_WITHIN_PX)
+		return;
+	await standWithin(page, arch, PORTAL_ENTER_WITHIN_PX - 20, {
+		until: async () => (await getStoreState(page))?.mode !== "world",
+	});
 }

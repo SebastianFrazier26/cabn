@@ -2,10 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
 import {
 	enterSampleWorld,
-	holdKey,
+	openPortalFile,
 	scaled,
 	tapInOnePass,
-	walkToPortal,
 } from "./helpers";
 
 // A run's keys (Space, N, 1/2/4, Esc) were read with Keyboard.JustDown, which
@@ -44,17 +43,11 @@ test("a quick tap of a run key lands: 2 speeds the run up, Esc stops it", async 
 }) => {
 	test.setTimeout(scaled(120_000));
 	await enterSampleWorld(page);
-	await walkToPortal(
+	await openPortalFile(
 		page,
 		"lib/utils.py",
 		async () => (await runState(page)).focused,
 	);
-	await holdKey(page, "Enter");
-	await expect
-		.poll(async () => (await runState(page)).mode, {
-			timeout: scaled(10_000),
-		})
-		.toBe("file");
 
 	await page.evaluate(() =>
 		(

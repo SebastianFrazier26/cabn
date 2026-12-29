@@ -32,10 +32,24 @@ test("a text file opened before its chunk loads waits for it instead of reading 
 	page,
 }) => {
 	test.setTimeout(scaled(120_000));
-	let blocked = true;
-	await page.route("**/worlds/sample/chunks/docs.json", (route) =>
-		blocked ? route.abort("failed") : route.continue(),
-	);
+	// Until Enter, every fetch of the chunk fails. The fetch Enter starts is
+	// then held open rather than failed and unblocked after a fixed sleep: the
+	// engine gives up after ~1.2s of retries, which on the nightly runner the
+	// test's own round trips used up before it unblocked, so the file opened
+	// (correctly) as unreadable and the spec failed. Holding it checks the
+	// same thing, that the file waits for its chunk, without that race.
+	let entered = false;
+	let release = () => {};
+	const released = new Promise<void>((r) => {
+		release = r;
+	});
+	let held = false;
+	await page.route("**/worlds/sample/chunks/docs.json", async (route) => {
+		if (!entered) return route.abort("failed");
+		held = true;
+		await released;
+		return route.continue();
+	});
 	await enterSampleWorld(page);
 	await walkToPortal(
 		page,
@@ -43,12 +57,13 @@ test("a text file opened before its chunk loads waits for it instead of reading 
 		async () => (await fileState(page)).focused,
 	);
 
+	entered = true;
 	await holdKey(page, "Enter");
-	await page.waitForTimeout(300);
+	await expect.poll(() => held, { timeout: scaled(10_000) }).toBe(true);
 	const waiting = await fileState(page);
 	expect(waiting.mode, "must not open as an unreadable file").toBe("world");
 
-	blocked = false;
+	release();
 	await expect
 		.poll(async () => (await fileState(page)).mode, {
 			timeout: scaled(10_000),

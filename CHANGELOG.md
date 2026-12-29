@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-12-28 — Nightly full e2e run: walks and waits that hold on a slow runner
+
+- **Tests only; no package or demo change.** The nightly `E2E (full suite)` had failed every
+  night since at least 2026-12-05. Its traces showed test-side races on a runner at a few frames
+  a second, not product bugs:
+  - `clickWalkToward` clicked beside the player and hit the trailing pet (its chat opened) or an
+    arch (its file opened), then clicked for the rest of the budget. It now backs out (closes the
+    chat, Esc out of the file) and steps by key before the next click (art-polish, pets, monsters).
+  - `enterCabin` now counts a world load that already failed as an entry, so it no longer presses
+    Enter onto the error panel's focused "Back to shelf" (loading-screen).
+  - New `openPortalFile` helper: the stall-aware `walkToPortal`, then Enter again if the file view
+    hasn't opened. caret-geometry, file-caret, file-view-bugs, encounter-popup and
+    monster-reentry used their own copy with a fixed 20s walk budget and a single Enter.
+  - `expect()`'s default 5s timeout now scales with `E2E_TIME_SCALE`, like every other wait.
+  - file-open-chunk-wait holds the chunk request Enter starts instead of unblocking it after a
+    fixed sleep: the engine's ~1.2s of retries ran out first on the runner, so the file opened
+    (correctly) as unreadable.
+  - embed-monsters and embeds stand still at their spots (`standWithin`) and polls the dock width while
+    the camera eases in. signs-owner clicks the sign's popup ("Enter or click to read") when Enter
+    doesn't open the reader: its walk can stop beside an arch, which Enter then prefers.
+  - caret-geometry shoots its caret crop again until the caret is in its solid blink phase; on
+    the runner the one shot often caught it dimmed, with no gold pixel to measure.
+  - New `E2E_CPU_THROTTLE=N` switch (CDP CPU throttling) reproduces the runner's frame rate
+    locally; under it, `main` failed four of these specs with the nightly's own errors.
+  - After the first dispatched run on the branch (52391123723): summoned walks on the runner
+    stop every ~85px with nothing in the way, so `walkToPortal` re-summons after 4s (scaled)
+    without movement instead of 20s, up to the overall budget; `openPortalFile` and
+    shadow-owner close the gap between focus (100px) and Enter (70px) with `approachPortal`;
+    run-keys and shadow-owner use the shared walk; signs-owner re-picks the sign's orb hit
+    when a walk to it stops short. towers, loading-screen-owner and owner-key scale their
+    test timeouts.
+  - After the second run (52398950262): `openPortalFile` and shadow-owner no longer press Enter
+    once the file is open or loading (the approach's click-walk can enter the arch itself, and
+    the Enter typed a newline into the file); `clickWalkToward` recovers from a pet or arch
+    click with a click 60° off the line instead of a key step; art-polish and pets nudge the
+    player with a 120px click-walk, alternating sides, instead of a 30px key walk.
+  - After the third run (52405420957): the walk helpers also close a sign reader or sign draft
+    an earlier click opened (the scene ignores clicks under it), like the pet chat. signs-owner
+    loads with `?e2e=1`, waits for the player to rest before trusting a sign's popup, and
+    asserts that saving a sign walked the player before falling back to the orb hit.
+
 ## 2026-12-23 — Rift CSP fix restored after #69's merge dropped it
 
 - **The 2026-12-22 rift CSP fix (#68) is back in the code.** #69's branch merged `main` with

@@ -3,7 +3,8 @@ import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { getStoreState, waitUntilStill } from "./helpers";
 import { workerPort } from "./ports";
 import { scaled } from "./timeScale";
 
@@ -133,14 +134,82 @@ async function orbSearch(
 	return rows;
 }
 
+/**
+ * Waits for the popup of the sign at `path` with the player at rest; when a
+ * walk to it stops short, picks the sign's orb hit again, which walks there
+ * again, as a player would. Nightly (run 52391123723) the walk a save starts
+ * stopped before the sign's reach with nothing in the way; in 52405420957
+ * the popup showed mid-walk and an arch's preview replaced it once the walk
+ * ended nearer that arch, hence the rest before trusting it. `walkFrom`: the
+ * player's position before an action that must itself walk them over; the
+ * fallback is refused until they have moved, so it can't hide that walk
+ * going missing.
+ */
+async function reachSign(
+	page: Page,
+	popup: Locator,
+	path: string,
+	query: string,
+	walkFrom?: { x: number; y: number },
+) {
+	const atSign = async () =>
+		(await popup.isVisible()) &&
+		(await popup.getAttribute("data-sign-path")) === path;
+	const deadline = Date.now() + scaled(90_000);
+	let walkChecked = walkFrom === undefined;
+	while (Date.now() < deadline) {
+		const arrived = await expect(popup)
+			.toHaveAttribute("data-sign-path", path, { timeout: scaled(8_000) })
+			.then(() => true)
+			.catch(() => false);
+		if (arrived) {
+			await waitUntilStill(page);
+			if (await atSign()) return;
+		}
+		if (!walkChecked && walkFrom) {
+			const now = (await getStoreState(page))?.playerPos;
+			expect(
+				now && Math.hypot(now.x - walkFrom.x, now.y - walkFrom.y) > 5,
+				"saving walks the player toward the new sign",
+			).toBe(true);
+			walkChecked = true;
+		}
+		await orbSearch(page, query, { keepOpen: true });
+		await page
+			.locator(".cabn-crystal-ball-content li", { hasText: path })
+			.click();
+	}
+	await waitUntilStill(page);
+	expect(await atSign(), `the popup of ${path}, at rest`).toBe(true);
+}
+
+/**
+ * Enter at a sign's popup, else a click on the popup ("Enter or click to
+ * read"). Nightly, Enter went unanswered: the search hit's walk stopped the
+ * player beside an arch, nearer the arch than the sign, which Enter then
+ * prefers. The click reads the sign the popup shows wherever the player
+ * stopped.
+ */
+async function openSignReader(page: Page, reader: Locator, popup: Locator) {
+	await page.keyboard.down("Enter");
+	await page.waitForTimeout(150);
+	await page.keyboard.up("Enter");
+	const opened = await reader
+		.waitFor({ state: "visible", timeout: scaled(3_000) })
+		.then(() => true)
+		.catch(() => false);
+	if (!opened) await popup.click();
+	await expect(reader).toBeVisible();
+}
+
 test("owner: place a sign, it lands on disk and in the world, edit and delete it", async ({
 	page,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(scaled(120_000));
 	const pageErrors: string[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(url);
+	await page.goto(`${url}&e2e=1`);
 	const canvas = page.locator("canvas").first();
 	await expect(canvas).toBeVisible();
 	const slot = page.locator('[data-tool="owner"]');
@@ -221,6 +290,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	// Past the panel's 140ms fade-in, or the shot catches it half-transparent.
 	await page.waitForTimeout(400);
 	await shoot(page, "owner-2-editor");
+	const beforeSave = (await getStoreState(page))?.playerPos;
 	await page.getByTestId("sign-editor-save").click();
 	await expect(editor).toBeHidden();
 
@@ -233,8 +303,7 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 
 	// Saving walks the player over; the popup shows the new sign.
 	const popup = page.getByTestId("sign-popup");
-	await expect(popup).toBeVisible({ timeout: scaled(15_000) });
-	await expect(popup).toHaveAttribute("data-sign-path", path);
+	await reachSign(page, popup, path, "inside", beforeSave);
 	await expect(popup).toContainText("Written from inside the world.");
 	await page.waitForTimeout(600);
 	await shoot(page, "owner-3-saved-popup");
@@ -257,15 +326,11 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	await page
 		.locator(".cabn-crystal-ball-content li", { hasText: path })
 		.click();
-	await expect(popup).toBeVisible({ timeout: scaled(15_000) });
-	await expect(popup).toHaveAttribute("data-sign-path", path);
+	await reachSign(page, popup, path, "inside");
 
 	// Edit: same file, new text.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
 	const reader = page.getByTestId("sign-reader");
-	await expect(reader).toBeVisible();
+	await openSignReader(page, reader, popup);
 	await reader.getByTestId("sign-edit").click();
 	await expect(editor).toBeVisible();
 	await expect(page.getByTestId("sign-editor-file")).toHaveValue(path);
@@ -273,15 +338,13 @@ test("owner: place a sign, it lands on disk and in the world, edit and delete it
 	await page.keyboard.press("Control+s");
 	await expect(editor).toBeHidden();
 	await expect.poll(async () => readFile(onDisk, "utf8")).toContain("Edited.");
+	await reachSign(page, popup, path, "edited");
 	await expect(popup).toContainText("Edited.", { timeout: scaled(15_000) });
 	expect(await orbSearch(page, "edited")).toContain(path);
 	expect(await orbSearch(page, "inside")).not.toContain(path);
 
 	// Delete, with its confirmation step.
-	await page.keyboard.down("Enter");
-	await page.waitForTimeout(150);
-	await page.keyboard.up("Enter");
-	await expect(reader).toBeVisible();
+	await openSignReader(page, reader, popup);
 	await reader.getByTestId("sign-delete").click();
 	await reader.getByTestId("sign-delete-confirm").click();
 	await expect(reader).toBeHidden();

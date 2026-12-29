@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { enterSampleCabin, holdKey, scaled } from "./helpers";
+import { enterSampleCabin, openPortalFile, scaled } from "./helpers";
 
 // The file view's inline caret end to end: click places a caret at an exact
 // character, arrows move it, typing edits the store's shared buffer, Enter
@@ -86,19 +86,7 @@ async function shoot(page: Page, name: string) {
 }
 
 async function enterFile(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as { __cabnBus: { emit(e: string, p: unknown): void } }
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await expect
-		.poll(async () => (await state(page))?.focusedPortalPreview?.portalId, {
-			timeout: scaled(20_000),
-		})
-		.toBe(portalId);
-	await page.waitForTimeout(900);
-	await holdKey(page, "Enter");
-	await expect.poll(async () => (await state(page))?.mode).toBe("file");
+	await openPortalFile(page, portalId);
 	await caretFocused(page);
 	await page.waitForTimeout(600);
 }

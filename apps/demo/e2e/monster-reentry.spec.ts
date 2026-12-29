@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./cspGuard";
-import { enterSampleCabin, holdKey, scaled } from "./helpers";
+import { enterSampleCabin, openPortalFile, scaled } from "./helpers";
 
 // 2026-09-29: re-entering a file whose saved edit moved code used to put its
 // monsters back on their build-time lines (the live-edit anchors only last a
@@ -54,19 +54,11 @@ async function openWorld(page: Page) {
 }
 
 async function enterFile(page: Page, portalId: string) {
-	await page.evaluate((id) => {
-		(
-			window as unknown as { __cabnBus: { emit(e: string, p: unknown): void } }
-		).__cabnBus.emit("tool:walk-to-portal", { portalId: id });
-	}, portalId);
-	await expect
-		.poll(async () => (await state(page))?.focusedPortalId, {
-			timeout: scaled(20_000),
-		})
-		.toBe(portalId);
-	await page.waitForTimeout(900);
-	await holdKey(page, "Enter");
-	await expect.poll(async () => (await state(page))?.mode).toBe("file");
+	await openPortalFile(
+		page,
+		portalId,
+		async () => (await state(page))?.focusedPortalId,
+	);
 	await expect
 		.poll(() =>
 			page.evaluate(() => document.activeElement?.getAttribute("data-testid")),

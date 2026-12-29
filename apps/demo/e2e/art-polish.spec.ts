@@ -371,6 +371,7 @@ test("pets stay readable at night", async ({ page }) => {
 	const start = (await state(page))?.playerPos ?? { x: 0, y: 0 };
 	await clickWalkToward(page, { x: start.x + 90, y: start.y + 40 }, 12);
 	const rows: Record<"day" | "night", PNG[]> = { day: [], night: [] };
+	let nudge = -120;
 	for (const provider of PETS) {
 		if (provider !== "ollama") {
 			await page.evaluate(
@@ -385,7 +386,11 @@ test("pets stay readable at night", async ({ page }) => {
 			})
 			.not.toBeNull();
 		const at = (await state(page))?.playerPos ?? start;
-		await walkToward(page, { x: at.x + 30, y: at.y }, 8);
+		// A click-walk 120px out, alternating sides: a 30px key nudge carried
+		// the player ~170px a burst on the runner, and its click-walk handover
+		// kept landing on the pet beside them (run 52398950262).
+		nudge = -nudge;
+		await clickWalkToward(page, { x: at.x + nudge, y: at.y }, 20);
 		await page.waitForTimeout(900);
 		const pet = (await state(page))?.petNpc;
 		if (!TAKE_SHOTS || !pet) continue;

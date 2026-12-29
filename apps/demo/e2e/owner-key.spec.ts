@@ -181,7 +181,7 @@ async function waitForOwnerWorld(page: Page) {
 test("owner: O opens the one toolkit; keys and mouse drive it, and git entries open the rift's Owner tab", async ({
 	page,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(scaled(180_000));
 	const pageErrors: string[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err.message));
 	await page.setViewportSize({ width: 1280, height: 800 });

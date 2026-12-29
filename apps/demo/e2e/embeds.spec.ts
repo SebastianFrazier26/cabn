@@ -7,8 +7,8 @@ import {
 	enterSampleCabin,
 	holdKey,
 	scaled,
+	standWithin,
 	walkToPortal,
-	walkToward,
 } from "./helpers";
 
 // Web portals end to end: a site whose headers refuse framing never gets an
@@ -256,7 +256,8 @@ test("web portals: blocked site falls back, framable page docks and returns the 
 	await expect(live).toHaveAttribute("data-docked", "true", {
 		timeout: scaled(5000),
 	});
-	await walkToward(page, { x: archPos.x, y: archPos.y + 125 }, 12);
+	// standWithin: walkToward may hand back "near enough", still in dock range.
+	await standWithin(page, { x: archPos.x, y: archPos.y + 125 }, 12);
 	await expect
 		.poll(
 			async () => (await state(page))?.focusedPortalPreview?.portalId ?? null,
@@ -278,7 +279,7 @@ test("web portals: blocked site falls back, framable page docks and returns the 
 		async () => (await state(page))?.focusedPortalPreview?.portalId,
 	);
 	const blockedArch = (await state(page))?.playerPos ?? { x: 0, y: 0 };
-	await walkToward(page, { x: blockedArch.x, y: blockedArch.y + 125 }, 12);
+	await standWithin(page, { x: blockedArch.x, y: blockedArch.y + 125 }, 12);
 	await page.waitForTimeout(900);
 	await shoot(page, "blocked-arch");
 
